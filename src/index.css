@@ -1,0 +1,54 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, [data-theme=dark], [data-theme=dark] *));
+
+@theme {
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: #ffffff;
+    color: #0a0a0b;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: #ffffff;
+    color: #0a0a0b;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: hidden;
+  }
+}
+
+/* Subtle editorial micro-grid for clear glass refraction */
+.bg-glass-grid {
+  background-image:
+    linear-gradient(to right, rgba(10, 10, 11, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(10, 10, 11, 0.045) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Custom slim scrollbar for panels */
+.panel-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.panel-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.panel-scroll::-webkit-scrollbar-thumb {
+  background: rgba(10, 10, 11, 0.12);
+  border-radius: 999px;
+}
+.panel-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(10, 10, 11, 0.24);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
