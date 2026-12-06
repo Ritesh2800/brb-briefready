@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import { AuthOnboarding } from '@/components/AuthOnboarding'
 import { BriefComposer } from '@/components/BriefComposer'
 import { ClientFormPreviewDialog } from '@/components/ClientFormPreviewDialog'
+import { CursorGridBackdrop } from '@/components/CursorGridBackdrop'
 import { EditableDraftSection } from '@/components/EditableDraftSection'
+import { FloatingReplyDock } from '@/components/FloatingReplyDock'
 import { HistoryGalleryView } from '@/components/HistoryGalleryView'
 import { HistorySidebar } from '@/components/HistorySidebar'
 import { GlassStyles } from '@/components/liquid-glass'
@@ -16,11 +18,20 @@ import {
   analyzeClientRequest,
   createInitialSeedProjects,
   DEFAULT_GUIDED_ANSWERS,
+  syncReviewItemMove,
 } from '@/lib/briefEngine'
-import type { BriefAttachment, BriefProject, FreelancerProfile, GuidedAnswers } from '@/types/brief'
+import { applyDomTheme, type ThemeMode } from '@/lib/themeSweep'
+import type {
+  BriefAttachment,
+  BriefItemStatus,
+  BriefProject,
+  FreelancerProfile,
+  GuidedAnswers,
+} from '@/types/brief'
 
 const STORAGE_PROFILE_KEY = 'briefready_profile_v1'
 const STORAGE_PROJECTS_KEY = 'briefready_projects_v1'
+const STORAGE_THEME_KEY = 'briefready_theme_v1'
 
 const DEFAULT_PROFILE: FreelancerProfile = {
   name: '',
@@ -52,11 +63,20 @@ function createEmptyComposerProject(): BriefProject {
     draftClosing: '',
     questions: [],
     followUps: [],
-    shareUrl: `https://briefready.app/f/brief-${Math.random().toString(36).slice(2, 8)}`,
+    shareUrl: `https://clarifi.app/f/brief-${Math.random().toString(36).slice(2, 8)}`,
   }
 }
 
 export function App() {
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_THEME_KEY)
+      return saved === 'dark' ? 'dark' : 'light'
+    } catch {
+      return 'light'
+    }
+  })
+
   const [profile, setProfile] = useState<FreelancerProfile>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_PROFILE_KEY)
@@ -89,7 +109,12 @@ export function App() {
   const [splitPulseKey, setSplitPulseKey] = useState(1)
   const [formPreviewOpen, setFormPreviewOpen] = useState(false)
 
-  // Persist locally so sessions stay intact across reloads (pure frontend)
+  // Keep DOM theme synchronized: force Light Theme while on Login/Signup/Onboarding,
+  // and apply the freelancer's chosen Light/Dark theme once inside the workspace
+  useEffect(() => {
+    applyDomTheme(profile.onboarded ? theme : 'light')
+  }, [theme, profile.onboarded])
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile))
@@ -106,7 +131,7 @@ export function App() {
     }
   }, [projects])
 
-  // Track window scroll to morph BriefReady -> brb in the floating pill navbar
+  // Track window scroll to shrink BriefReady -> brb from right to left
   useEffect(() => {
     const onScroll = () => {
       setScrolled(window.scrollY > 36)
@@ -124,6 +149,7 @@ export function App() {
 
   const handleCompleteOnboarding = (nextProfile: FreelancerProfile) => {
     setProfile(nextProfile)
+    applyDomTheme(theme)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -182,7 +208,17 @@ export function App() {
       ...result,
     }))
     setSplitPulseKey((k) => k + 1)
-    toast.success('Brief re-audited with updated client wording')
+  }
+
+  const handleMoveReviewItem = (itemId: string, targetStatus: BriefItemStatus) => {
+    updateActiveProject((prev) => {
+      const synced = syncReviewItemMove(prev, itemId, targetStatus)
+      return {
+        ...prev,
+        updatedAt: 'Adjusted just now',
+        ...synced,
+      }
+    })
   }
 
   const handleToggleTodo = (todoId: string, done: boolean) => {
@@ -252,14 +288,10 @@ export function App() {
     }))
 
     setSplitPulseKey((k) => k + 1)
-    toast.success(`Follow-up Round ${nextRound}/2 applied`, {
-      description: 'Brief context, trackers, and remaining questions updated.',
-    })
   }
 
   const handleRenameProject = (id: string, nextTitle: string) => {
     setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, title: nextTitle } : p)))
-    toast.success('Brief renamed')
   }
 
   const handleDuplicateProject = (id: string) => {
@@ -273,7 +305,6 @@ export function App() {
     }
     setProjects((prev) => [copy, ...prev])
     setActiveId(copy.id)
-    toast.success('Brief duplicated')
   }
 
   const handleDeleteProject = (id: string) => {
@@ -283,13 +314,12 @@ export function App() {
       if (id === activeId && next[0]) setActiveId(next[0].id)
       return next
     })
-    toast.info('Brief deleted')
   }
 
   const handleNavigate = (route: NavRoute) => {
     if (route === 'form-preview') {
       if (activeProject.stage === 'composer') {
-        toast.info('Analyze a brief first to preview its tailored client form')
+        toast.error('Analyze a brief first to preview its tailored client form')
         return
       }
       setFormPreviewOpen(true)
@@ -299,19 +329,40 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  const showFloatingReplyDock =
+    profile.onboarded && activeRoute === 'workspace' && activeProject?.stage === 'split-review'
+
   return (
-    <div className="min-h-dvh bg-white text-neutral-950">
+    <div className="relative z-0 min-h-dvh overflow-x-clip bg-[var(--br-bg)] text-[var(--br-fg)]">
       <GlassStyles />
-      <GlassToaster side="bottom" align="end" title="BriefReady Activity" />
+      {/* Alert box positioned top-right; sits cleanly below navbar on <1280px and softens dark-mode edges */}
+      <GlassToaster
+        side="top"
+        align="end"
+        offset={16}
+        tint={theme === 'dark' ? 0.84 : 0.78}
+        blur={12}
+        optics={{
+          refraction: 0.4,
+          bendDepth: 0.35,
+          shadow: 0.14,
+          borderAlpha: 0.14,
+          dark: { tintColor: '#0d0e10', borderAlpha: 0.18 },
+        }}
+        className="translate-y-[56px] xl:translate-y-0"
+        title="Clarifi Alerts"
+      />
 
       <Navbar
         isAuthenticated={profile.onboarded}
         scrolled={scrolled}
+        theme={theme}
         activeRoute={activeRoute}
         sidebarOpen={sidebarOpen}
         profile={profile}
         activeProjectTitle={profile.onboarded ? activeProject?.title : undefined}
         activeIteration={profile.onboarded ? activeProject?.iteration : undefined}
+        onChangeTheme={setTheme}
         onNavigate={handleNavigate}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
         onNewBrief={handleNewBrief}
@@ -321,6 +372,8 @@ export function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' })
         }}
       />
+
+      {profile.onboarded && <CursorGridBackdrop />}
 
       {!profile.onboarded ? (
         <AuthOnboarding initialProfile={profile} onComplete={handleCompleteOnboarding} />
@@ -344,9 +397,9 @@ export function App() {
         />
       ) : (
         <div className="flex min-h-dvh w-full">
-          {/* Left Sticky Chat History Sidebar on desktop (slide-over drawer below lg) */}
           <HistorySidebar
             open={sidebarOpen}
+            theme={theme}
             projects={projects}
             activeId={activeProject.id}
             onSelectProject={(id) => {
@@ -365,7 +418,6 @@ export function App() {
             onDeleteProject={handleDeleteProject}
           />
 
-          {/* Main Workspace Canvas */}
           <main className="min-w-0 flex-1">
             {activeProject.stage === 'composer' ? (
               <BriefComposer
@@ -383,18 +435,13 @@ export function App() {
                 onAnalyze={handleAnalyzeBrief}
               />
             ) : (
-              <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-7 px-4 pt-24 pb-20 sm:px-8">
-                {/* Ambient subtle grid behind split cards so GlassCard rim refraction shines */}
-                <div
-                  aria-hidden
-                  className="pointer-events-none fixed inset-0 -z-10 bg-glass-grid opacity-55 [mask-image:radial-gradient(ellipse_75%_60%_at_55%_25%,#000_25%,transparent_85%)]"
-                />
-
+              <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-24 pb-20 sm:px-8">
                 <SplitReviewStage
                   key={`${activeProject.id}-${splitPulseKey}`}
                   project={activeProject}
                   splitPulseKey={splitPulseKey}
                   onReanalyzeText={handleReanalyzeOriginal}
+                  onMoveReviewItem={handleMoveReviewItem}
                   onReplaySplit={() => setSplitPulseKey((k) => k + 1)}
                 />
 
@@ -412,12 +459,20 @@ export function App() {
                 <ProjectTrackersSection
                   project={activeProject}
                   onToggleTodo={handleToggleTodo}
-                  onSubmitFollowUp={handleSubmitFollowUp}
                 />
               </div>
             )}
           </main>
         </div>
+      )}
+
+      {showFloatingReplyDock && (
+        <FloatingReplyDock
+          project={activeProject}
+          sidebarOpen={sidebarOpen}
+          theme={theme}
+          onSubmitFollowUp={handleSubmitFollowUp}
+        />
       )}
 
       {profile.onboarded && activeProject && (

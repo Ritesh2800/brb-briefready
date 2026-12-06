@@ -12,7 +12,11 @@ import {
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 
-import { GlassButton } from '@/components/liquid-glass'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+} from '@/components/liquid-glass'
 import {
   createConfirm,
   createDialogController,
@@ -31,10 +35,12 @@ import {
   GlassMenuTrigger,
 } from '@/components/liquid-glass/glass-menu'
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
+import type { ThemeMode } from '@/lib/themeSweep'
 import type { BriefProject } from '@/types/brief'
 
 interface HistorySidebarProps {
   open: boolean
+  theme: ThemeMode
   projects: BriefProject[]
   activeId: string
   onSelectProject: (id: string) => void
@@ -47,6 +53,7 @@ interface HistorySidebarProps {
 
 export function HistorySidebar({
   open,
+  theme,
   projects,
   activeId,
   onSelectProject,
@@ -107,7 +114,6 @@ export function HistorySidebar({
       <AnimatePresence initial={false}>
         {open && (
           <>
-            {/* Mobile / Tablet backdrop (< 1024px) */}
             <motion.div
               key="sidebar-backdrop"
               initial={{ opacity: 0 }}
@@ -115,130 +121,148 @@ export function HistorySidebar({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               onClick={onCloseMobile}
-              className="fixed inset-0 z-30 bg-black/15 backdrop-blur-[2px] lg:hidden"
+              className="fixed inset-0 z-[25] bg-black/15 backdrop-blur-[2px] lg:hidden dark:bg-black/50"
             />
             <motion.aside
               key="sidebar-panel"
               aria-label="Brief conversation history"
               initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 296, opacity: 1 }}
+              animate={{ width: 312, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={{ type: 'spring', bounce: 0, duration: 0.36 }}
-              className="fixed inset-y-0 left-0 z-40 h-dvh shrink-0 overflow-hidden border-r border-black/[0.06] bg-[#FAFAFB] shadow-[20px_0_50px_-15px_rgba(0,0,0,0.18)] lg:sticky lg:top-0 lg:z-20 lg:shadow-none"
+              className="fixed inset-y-0 left-0 z-30 h-dvh shrink-0 overflow-hidden p-3 lg:sticky lg:top-0 lg:z-20"
             >
-              <div className="flex h-full w-[296px] flex-col px-3.5 pt-20 pb-4">
-              <div className="mb-3 flex items-center justify-between px-1">
-                <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-neutral-500 uppercase">
-                  <HugeiconsIcon icon={Folder01Icon} className="size-3.5" />
-                  <span>Brief History</span>
+              <div
+                style={{ height: 'calc(100dvh - 1.5rem)' }}
+                className="flex w-[288px] flex-col overflow-hidden rounded-[26px] border border-black/[0.07] bg-white/95 p-3.5 pt-16 pb-4 shadow-[0_8px_28px_-12px_rgba(0,0,0,0.08)] backdrop-blur-xl sm:pt-20 lg:pt-4 dark:border-white/[0.1] dark:bg-[#111317]/95 dark:shadow-[0_14px_38px_-14px_rgba(0,0,0,0.55)]"
+              >
+                <div className="mb-3 flex shrink-0 items-center justify-between px-1">
+                  <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                    <HugeiconsIcon icon={Folder01Icon} className="size-3.5" />
+                    <span>Brief History</span>
+                  </div>
+                  <span className="font-mono text-[11px] tabular-nums text-neutral-400 dark:text-neutral-500">
+                    {projects.length}
+                  </span>
                 </div>
-                <span className="font-mono text-[11px] tabular-nums text-neutral-400">
-                  {projects.length}
-                </span>
-              </div>
 
-              {/* Liquid Glass Multi-layer Search */}
-              <div className="mb-3">
-                <GlassSearch
-                  label="Search briefs"
-                  placeholder="Search briefs or clients"
-                  layers={searchLayers}
-                  limit={8}
-                  className="w-full"
-                  onAction={(item) => onSelectProject(item.value)}
-                />
-              </div>
+                {/* Liquid Glass Search with soft, clean shadow */}
+                <div className="mb-3 shrink-0">
+                  <GlassSearch
+                    label="Search briefs"
+                    placeholder="Search briefs or clients"
+                    layers={searchLayers}
+                    limit={8}
+                    tint={0.85}
+                    optics={{ shadow: 0.18, shadowSoftness: 1.2, shadowOffset: 0.25 }}
+                    className="w-full"
+                    onAction={(item) => onSelectProject(item.value)}
+                  />
+                </div>
 
-              {/* History List */}
-              <div className="panel-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
-                {projects.map((p) => {
-                  const active = p.id === activeId
-                  const unresolvedCount = p.todoItems.filter((t) => !t.done).length
-                  return (
-                    <div
-                      key={p.id}
-                      className={`group relative flex items-start gap-2 rounded-2xl border p-3 transition-colors duration-150 ${
-                        active
-                          ? 'border-black/[0.1] bg-white shadow-[0_6px_18px_-10px_rgba(0,0,0,0.12)]'
-                          : 'border-transparent bg-transparent hover:border-black/[0.05] hover:bg-white/70'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectProject(p.id)}
-                        className="min-w-0 flex-1 cursor-pointer text-left outline-none"
+                {/* History List */}
+                <div className="panel-scroll min-h-0 flex-1 space-y-1.5 overflow-x-hidden overflow-y-auto pr-0.5">
+                  {projects.map((p) => {
+                    const active = p.id === activeId
+                    const unresolvedCount = p.todoItems.filter((t) => !t.done).length
+                    return (
+                      <div
+                        key={p.id}
+                        className={`group relative flex items-start gap-2 rounded-2xl border p-3 transition-colors duration-150 ${
+                          active
+                            ? 'border-black/[0.08] bg-white shadow-[0_1px_2px_rgba(10,10,12,0.03),0_4px_12px_-6px_rgba(10,10,12,0.06)] dark:border-white/14 dark:bg-white/[0.09] dark:shadow-none'
+                            : 'border-transparent bg-transparent hover:border-black/[0.05] hover:bg-neutral-50/80 dark:hover:border-white/[0.08] dark:hover:bg-white/[0.05]'
+                        }`}
                       >
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`size-1.5 shrink-0 rounded-full ${
-                              p.stage === 'composer'
-                                ? 'bg-neutral-300'
-                                : p.iteration === 2 || unresolvedCount === 0
-                                  ? 'bg-emerald-500'
-                                  : 'bg-amber-500'
-                            }`}
-                          />
-                          <p className="truncate text-[13px] font-medium text-neutral-900">
-                            {p.title}
+                        <button
+                          type="button"
+                          onClick={() => onSelectProject(p.id)}
+                          className="min-w-0 flex-1 cursor-pointer text-left outline-none"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`size-1.5 shrink-0 rounded-full ${
+                                p.stage === 'composer'
+                                  ? 'bg-neutral-300 dark:bg-neutral-600'
+                                  : p.iteration === 2 || unresolvedCount === 0
+                                    ? 'bg-emerald-500'
+                                    : 'bg-amber-500'
+                              }`}
+                            />
+                            <p className="truncate text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
+                              {p.title}
+                            </p>
+                          </div>
+                          <p className="mt-0.5 truncate pl-3 text-[11px] text-neutral-500 dark:text-neutral-400">
+                            {p.clientName}
                           </p>
-                        </div>
-                        <p className="mt-0.5 truncate pl-3 text-[11px] text-neutral-500">
-                          {p.clientName}
-                        </p>
-                        <div className="mt-2 flex items-center justify-between pl-3 font-mono text-[10px] tabular-nums text-neutral-400">
-                          <span>{p.updatedAt}</span>
-                          <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-neutral-600">
-                            {p.stage === 'composer' ? 'Draft' : `${p.iteration}/2`}
-                          </span>
-                        </div>
-                      </button>
+                          <div className="mt-2 flex items-center justify-between pl-3 font-mono text-[10px] tabular-nums text-neutral-400 dark:text-neutral-500">
+                            <span>{p.updatedAt}</span>
+                            <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                              {p.stage === 'composer' ? 'Draft' : `${p.iteration}/2`}
+                            </span>
+                          </div>
+                        </button>
 
-                      <div className="shrink-0 opacity-60 transition-opacity group-hover:opacity-100">
-                        <GlassMenu>
-                          <GlassMenuTrigger
-                            aria-label={`Actions for ${p.title}`}
-                            className="size-8 px-0"
-                          >
-                            <HugeiconsIcon icon={EllipsisIcon} />
-                          </GlassMenuTrigger>
-                          <GlassMenuContent align="end">
-                            <GlassMenuItem onSelect={() => openRename(p)}>
-                              <HugeiconsIcon icon={PencilIcon} />
-                              Rename
-                            </GlassMenuItem>
-                            <GlassMenuItem onSelect={() => onDuplicateProject(p.id)}>
-                              <HugeiconsIcon icon={Copy01Icon} />
-                              Duplicate
-                            </GlassMenuItem>
-                            <GlassMenuSeparator />
-                            <GlassMenuItem
-                              destructive
-                              disabled={projects.length <= 1}
-                              onSelect={() => void askDelete(p)}
+                        {/* Tinted GlassButtonGroup keyed by theme prevents stale light-theme WebGL glass on 3-dot trigger */}
+                        <div className="shrink-0">
+                          <GlassMenu key={`${p.id}-${theme}`}>
+                            <GlassButtonGroup
+                              size="sm"
+                              material="tinted"
+                              className={
+                                theme === 'dark'
+                                  ? 'bg-[#1a1d24] text-neutral-400 hover:bg-[#272c36] hover:text-white'
+                                  : 'bg-white/90 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900'
+                              }
                             >
-                              <HugeiconsIcon icon={Delete02Icon} />
-                              Delete
-                            </GlassMenuItem>
-                          </GlassMenuContent>
-                        </GlassMenu>
+                              <GlassMenuTrigger asChild>
+                                <GlassButtonGroupItem
+                                  aria-label={`Actions for ${p.title}`}
+                                  className="size-8 px-0"
+                                >
+                                  <HugeiconsIcon icon={EllipsisIcon} />
+                                </GlassButtonGroupItem>
+                              </GlassMenuTrigger>
+                            </GlassButtonGroup>
+                            <GlassMenuContent align="end">
+                              <GlassMenuItem onSelect={() => openRename(p)}>
+                                <HugeiconsIcon icon={PencilIcon} />
+                                Rename
+                              </GlassMenuItem>
+                              <GlassMenuItem onSelect={() => onDuplicateProject(p.id)}>
+                                <HugeiconsIcon icon={Copy01Icon} />
+                                Duplicate
+                              </GlassMenuItem>
+                              <GlassMenuSeparator />
+                              <GlassMenuItem
+                                destructive
+                                disabled={projects.length <= 1}
+                                onSelect={() => void askDelete(p)}
+                              >
+                                <HugeiconsIcon icon={Delete02Icon} />
+                                Delete
+                              </GlassMenuItem>
+                            </GlassMenuContent>
+                          </GlassMenu>
+                        </div>
                       </div>
-                    </div>
-                  )
-                })}
-              </div>
+                    )
+                  })}
+                </div>
 
-              <div className="mt-3 border-t border-black/[0.06] pt-3">
-                <GlassButton
-                  size="md"
-                  material="tinted"
-                  className="w-full bg-neutral-950 text-white"
-                  icon={<HugeiconsIcon icon={Add01Icon} />}
-                  iconPosition="start"
-                  onClick={onNewBrief}
-                >
-                  New Client Brief
-                </GlassButton>
-              </div>
+                <div className="mt-3 shrink-0 border-t border-black/[0.06] pt-3 dark:border-white/[0.08]">
+                  <GlassButton
+                    size="md"
+                    material="tinted"
+                    className="w-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
+                    icon={<HugeiconsIcon icon={Add01Icon} />}
+                    iconPosition="start"
+                    onClick={onNewBrief}
+                  >
+                    New Client Brief
+                  </GlassButton>
+                </div>
               </div>
             </motion.aside>
           </>

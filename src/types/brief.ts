@@ -50,6 +50,8 @@ export interface ReviewItem {
   quote?: string
   explanation: string
   round: 0 | 1 | 2
+  movedByUser?: boolean
+  suggestedQuestion?: string
 }
 
 export interface TextHighlight {

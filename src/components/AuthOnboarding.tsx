@@ -10,6 +10,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type FormEvent } from 'react'
 
+import authBgUrl from '@/assets/auth-bg.jpg'
 import { GlassActionButton, GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { GlassInput, GlassInputError } from '@/components/liquid-glass/glass-input'
@@ -40,7 +41,16 @@ const SERVICES_POOL = [
   'UX Audits',
 ]
 
-const SWEEP_WHITE = ['#0a0a0b', '#3f3f46', '#a1a1aa', '#f4f4f5']
+const AUTH_INPUT_OPTICS = {
+  borderColor: '#0f172a',
+  borderAlpha: 0.14,
+  borderWidth: 0.9,
+  shadow: 0.16,
+  shadowSoftness: 14,
+  shadowOffset: 6,
+}
+
+const SWEEP_TO_WORKSPACE = ['#eef5f4', '#cde6e8', '#eff2e1', '#ffffff']
 
 export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingProps) {
   const [authMode, setAuthMode] = useState<'signup' | 'login'>('signup')
@@ -94,18 +104,26 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
   const waitShort = () => new Promise<void>((resolve) => setTimeout(resolve, 420))
 
   return (
-    <div className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-white px-4 pt-20 pb-12">
-      {/* Subtle refraction backdrop so clear glass controls visibly bend lines */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-glass-grid opacity-75 [mask-image:radial-gradient(ellipse_60%_55%_at_50%_48%,#000_25%,transparent_80%)]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute top-1/3 left-1/2 -z-0 h-[420px] w-[620px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-neutral-100 via-sky-50/50 to-amber-50/40 blur-3xl"
-      />
+    /* Light-theme Login/Signup/Onboarding over natural balanced Image 7 gradient */
+    <div className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-[#1e5e74] px-3 pt-20 pb-12 text-neutral-950 sm:px-4">
+      {/* Original Image 7 gradient richness — slightly lightened for crisp Light Theme feel without washing out teal */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <img
+          src={authBgUrl}
+          alt=""
+          className="h-full w-full scale-110 object-cover object-center opacity-95 blur-[10px] brightness-[1.08] saturate-[1.06]"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 85% 75% at 50% 45%, rgba(255, 255, 250, 0.14), rgba(14, 52, 68, 0.24) 90%)',
+          }}
+        />
+      </div>
 
-      <div className="relative z-10 w-full max-w-xl">
+      {/* Fast translucent CSS frosted container so nested Liquid Glass inputs pop clearly without WebGL lag */}
+      <div className="relative z-10 w-full max-w-[548px]">
         <AnimatePresence mode="wait">
           {step === 'auth' ? (
             <motion.div
@@ -114,24 +132,22 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12, scale: 0.98 }}
               transition={{ type: 'spring', bounce: 0, duration: 0.42 }}
-              className="rounded-[28px] border border-black/[0.07] bg-white/95 p-6 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.12)] sm:p-9"
+              className="w-full rounded-[32px] border border-white/55 bg-white/36 px-5 py-6 shadow-[0_24px_64px_-24px_rgba(8,32,44,0.3)] backdrop-blur-md sm:p-8"
             >
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.07] bg-neutral-50 px-3 py-1 font-mono text-[11px] font-medium text-neutral-600">
-                    <HugeiconsIcon icon={SparklesIcon} className="size-3.5" />
-                    BriefReady · Freelancer Intake
-                  </span>
-                  <h1 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-neutral-950 sm:text-4xl">
-                    {authMode === 'signup' ? 'Create your brief studio.' : 'Welcome back.'}
-                  </h1>
-                  <p className="mt-1.5 text-sm leading-relaxed text-neutral-500">
-                    Turn vague client messages into verified briefs, checklists, and clear follow-up questions.
-                  </p>
-                </div>
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/75 px-3 py-1 font-mono text-[11px] font-medium text-neutral-700 backdrop-blur-sm">
+                  <HugeiconsIcon icon={SparklesIcon} className="size-3.5" />
+                  Clarifi · Freelancer Intake
+                </span>
+                <h1 className="mt-3.5 text-3xl font-semibold tracking-[-0.03em] text-neutral-950 sm:text-4xl">
+                  {authMode === 'signup' ? 'Create your brief studio.' : 'Welcome back.'}
+                </h1>
+                <p className="mt-1.5 text-sm leading-relaxed text-neutral-700">
+                  Turn vague client messages into verified briefs, checklists, and clear follow-up questions.
+                </p>
               </div>
 
-              <div className="mt-6 flex items-center justify-between gap-4">
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
                 <GlassTabs
                   aria-label="Authentication mode"
                   size="md"
@@ -148,15 +164,18 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                 </GlassButton>
               </div>
 
-              <form onSubmit={handleAuthSubmit} noValidate className="mt-7 flex flex-col gap-5">
+              <form onSubmit={handleAuthSubmit} noValidate className="mt-6 flex flex-col gap-4.5">
                 {authMode === 'signup' && (
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field name="name" className="relative">
-                      <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-700">
+                      <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-800">
                         Your name
                       </FieldLabel>
                       <GlassInput
                         size="lg"
+                        tint={0.88}
+                        blur={8}
+                        optics={AUTH_INPUT_OPTICS}
                         required
                         placeholder="Alex Rivera"
                         value={name}
@@ -168,11 +187,14 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                     </Field>
 
                     <Field name="studio" className="relative">
-                      <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-700">
+                      <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-800">
                         Studio / Brand (optional)
                       </FieldLabel>
                       <GlassInput
                         size="lg"
+                        tint={0.88}
+                        blur={8}
+                        optics={AUTH_INPUT_OPTICS}
                         placeholder="Rivera Studio"
                         value={studioName}
                         onValueChange={(v) => setStudioName(String(v))}
@@ -183,11 +205,14 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                 )}
 
                 <Field name="email" className="relative">
-                  <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-700">
+                  <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-800">
                     Work email
                   </FieldLabel>
                   <GlassInput
                     size="lg"
+                    tint={0.88}
+                    blur={8}
+                    optics={AUTH_INPUT_OPTICS}
                     type="email"
                     required
                     placeholder="alex@studio.co"
@@ -201,11 +226,14 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                 </Field>
 
                 <Field name="password" className="relative">
-                  <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-700">
+                  <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-800">
                     Password
                   </FieldLabel>
                   <GlassInput
                     size="lg"
+                    tint={0.88}
+                    blur={8}
+                    optics={AUTH_INPUT_OPTICS}
                     type="password"
                     required
                     placeholder="••••••••"
@@ -218,7 +246,7 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                 </Field>
 
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-neutral-500">
+                  <p className="text-xs text-neutral-600">
                     {authMode === 'signup'
                       ? 'Next: 3 quick questions to tailor your AI draft tone.'
                       : 'Frontend prototype — no backend required.'}
@@ -241,7 +269,7 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12 }}
               transition={{ type: 'spring', bounce: 0, duration: 0.42 }}
-              className="rounded-[28px] border border-black/[0.07] bg-white/95 p-6 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.12)] sm:p-9"
+              className="w-full rounded-[32px] border border-white/55 bg-white/36 px-5 py-6 shadow-[0_24px_64px_-24px_rgba(8,32,44,0.3)] backdrop-blur-md sm:p-8"
             >
               <div className="flex items-center justify-between gap-3">
                 <GlassButton
@@ -252,18 +280,17 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                 >
                   Back
                 </GlassButton>
-                <span className="font-mono text-xs text-neutral-500">Onboarding · 1 of 1</span>
+                <span className="font-mono text-xs text-neutral-600">Onboarding · 1 of 1</span>
               </div>
 
               <h2 className="mt-5 text-2xl font-semibold tracking-[-0.025em] text-neutral-950 sm:text-3xl">
-                Tell BriefReady how you work.
+                Tell Clarifi how you work.
               </h2>
-              <p className="mt-1.5 text-sm text-neutral-500">
+              <p className="mt-1.5 text-sm text-neutral-700">
                 This calibrates which missing client details we flag first and how your follow-up message sounds.
               </p>
 
               <div className="mt-6 flex flex-col gap-6">
-                {/* 1. Primary Discipline */}
                 <GlassSelect
                   label="1. Primary discipline"
                   className="w-full"
@@ -272,7 +299,6 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                   options={DISCIPLINES}
                 />
 
-                {/* 2. Typical Services */}
                 <div>
                   <p className="mb-2.5 text-sm font-medium text-neutral-900">
                     2. Services you typically deliver
@@ -281,10 +307,12 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                     {SERVICES_POOL.map((service) => (
                       <div
                         key={service}
-                        className="rounded-2xl border border-black/[0.06] bg-neutral-50/60 px-3.5 py-2.5"
+                        className="rounded-2xl border border-black/[0.06] bg-white/80 px-3.5 py-2.5 backdrop-blur-sm"
                       >
                         <Checkbox
+                          theme="light"
                           size="sm"
+                          color="#0f172a"
                           label={service}
                           checked={services.includes(service)}
                           onChange={(checked) => toggleService(service, checked)}
@@ -294,7 +322,6 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                   </div>
                 </div>
 
-                {/* 3. Typical clients & tone */}
                 <div className="flex flex-col gap-5">
                   <div>
                     <p className="mb-2 text-sm font-medium text-neutral-900">3. Typical clients</p>
@@ -328,10 +355,9 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                   </div>
                 </div>
 
-                {/* Enter workspace with GlassActionButton + sweepPage */}
                 <div className="mt-2 flex items-center justify-end gap-3 border-t border-black/[0.06] pt-5">
                   <GlassActionButton
-                    aria-label="Enter BriefReady"
+                    aria-label="Enter Clarifi"
                     size="lg"
                     material="tinted"
                     className="bg-neutral-950 text-white"
@@ -340,7 +366,7 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                     onAction={waitShort}
                     sweep={{
                       from: 'center',
-                      colors: SWEEP_WHITE,
+                      colors: SWEEP_TO_WORKSPACE,
                       change: () => {
                         onComplete({
                           name: name.trim() || 'Alex Rivera',
@@ -355,7 +381,7 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                       },
                     }}
                   >
-                    Enter BriefReady
+                    Enter Clarifi
                   </GlassActionButton>
                 </div>
               </div>

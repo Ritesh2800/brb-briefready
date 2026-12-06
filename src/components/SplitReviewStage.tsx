@@ -1,61 +1,81 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
-  Alert02Icon,
-  CheckmarkCircle02Icon,
+  ArrowLeftRightIcon,
   File01Icon,
-  HelpCircleIcon,
   Image01Icon,
   PencilEdit02Icon,
   RefreshIcon,
 } from '@hugeicons/core-free-icons'
-import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { motion } from 'motion/react'
+import { useState, type DragEvent, type ReactNode } from 'react'
 
-import { GlassCard, GlassTabs } from '@/components/liquid-glass'
-import type { BriefItemStatus, BriefProject, TextHighlight } from '@/types/brief'
+import type { BriefItemStatus, BriefProject, ReviewItem, TextHighlight } from '@/types/brief'
 
 interface SplitReviewStageProps {
   project: BriefProject
   splitPulseKey: number
   onReanalyzeText: (nextText: string) => void
+  onMoveReviewItem: (itemId: string, targetStatus: BriefItemStatus) => void
   onReplaySplit: () => void
 }
 
-type ReviewFilter = 'all' | BriefItemStatus
+const COLUMNS: {
+  status: BriefItemStatus
+  title: string
+  subtitle: string
+  dotClass: string
+  borderAccent: string
+  dropHighlight: string
+  badgeClass: string
+}[] = [
+  {
+    status: 'confirmed',
+    title: 'Confirmed',
+    subtitle: 'In the request, with a quote',
+    dotClass: 'bg-emerald-500',
+    borderAccent: 'border-l-emerald-500 dark:border-l-emerald-400',
+    dropHighlight: 'ring-2 ring-emerald-500/45 bg-emerald-50/40 dark:bg-emerald-950/25',
+    badgeClass:
+      'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
+  },
+  {
+    status: 'unclear',
+    title: 'Unclear',
+    subtitle: 'Mentioned, but vague',
+    dotClass: 'bg-amber-500',
+    borderAccent: 'border-l-amber-500 dark:border-l-amber-400',
+    dropHighlight: 'ring-2 ring-amber-500/45 bg-amber-50/40 dark:bg-amber-950/25',
+    badgeClass:
+      'bg-amber-500/12 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300',
+  },
+  {
+    status: 'missing',
+    title: 'Missing',
+    subtitle: 'Not mentioned at all',
+    dotClass: 'bg-rose-500',
+    borderAccent: 'border-l-rose-500 dark:border-l-rose-400',
+    dropHighlight: 'ring-2 ring-rose-500/45 bg-rose-50/40 dark:bg-rose-950/25',
+    badgeClass:
+      'bg-rose-500/12 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300',
+  },
+]
 
-// Calibrated from liquid-glass/engine.ts GOOEY & SPRINGS constants
-const GOOEY_SPLIT_SPRING = {
-  type: 'spring' as const,
-  stiffness: 185, // mirrors GOOEY.openSpeed (~11-13 rad/s feel)
-  damping: 22,
-  mass: 1.05,
-}
-
-const STATUS_STYLE: Record<
-  BriefItemStatus,
-  { badge: string; dot: string; label: string; border: string; bg: string }
-> = {
-  confirmed: {
-    badge: 'bg-emerald-500/12 text-emerald-800 border-emerald-500/25',
-    dot: 'bg-emerald-500',
-    label: 'Confirmed',
-    border: 'border-emerald-500/25',
-    bg: 'bg-emerald-50/45',
-  },
-  unclear: {
-    badge: 'bg-amber-400/20 text-amber-900 border-amber-500/30',
-    dot: 'bg-amber-500',
-    label: 'Unclear',
-    border: 'border-amber-400/35',
-    bg: 'bg-amber-50/45',
-  },
-  missing: {
-    badge: 'bg-rose-500/12 text-rose-800 border-rose-500/25',
-    dot: 'bg-rose-500',
-    label: 'Missing',
-    border: 'border-rose-500/25',
-    bg: 'bg-rose-50/40',
-  },
+function GripDots() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 12 18"
+      fill="currentColor"
+      className="h-3.5 w-2.5 shrink-0 text-neutral-300 dark:text-neutral-600"
+    >
+      <circle cx="3" cy="3" r="1.35" />
+      <circle cx="9" cy="3" r="1.35" />
+      <circle cx="3" cy="9" r="1.35" />
+      <circle cx="9" cy="9" r="1.35" />
+      <circle cx="3" cy="15" r="1.35" />
+      <circle cx="9" cy="15" r="1.35" />
+    </svg>
+  )
 }
 
 function renderHighlightedOriginal(
@@ -75,10 +95,10 @@ function renderHighlightedOriginal(
     const isActive = activeReviewId === h.reviewId
     const cls =
       h.status === 'confirmed'
-        ? `bg-emerald-500/16 text-emerald-950 decoration-emerald-500/60 ${
+        ? `bg-emerald-500/15 text-emerald-950 decoration-emerald-500/60 dark:bg-emerald-500/20 dark:text-emerald-100 ${
             isActive ? 'ring-2 ring-emerald-500/50 bg-emerald-500/25' : ''
           }`
-        : `bg-amber-300/35 text-amber-950 decoration-amber-500/70 ${
+        : `bg-amber-300/35 text-amber-950 decoration-amber-500/70 dark:bg-amber-400/20 dark:text-amber-100 ${
             isActive ? 'ring-2 ring-amber-500/60 bg-amber-300/55' : ''
           }`
 
@@ -103,304 +123,293 @@ function renderHighlightedOriginal(
   return parts
 }
 
+function cleanDisplayTitle(item: ReviewItem): string {
+  return item.title.replace(
+    /^(Deliverable|Constraint \/ Spec|Asset \/ Context|Milestone \/ Constraint|Vague term):\s*/i,
+    '',
+  )
+}
+
 export function SplitReviewStage({
   project,
   splitPulseKey,
   onReanalyzeText,
+  onMoveReviewItem,
   onReplaySplit,
 }: SplitReviewStageProps) {
-  const [filter, setFilter] = useState<ReviewFilter>('all')
   const [activeReviewId, setActiveReviewId] = useState<string | null>(null)
   const [editingOriginal, setEditingOriginal] = useState(false)
   const [draftOriginal, setDraftOriginal] = useState(project.originalText)
-  const [splitting, setSplitting] = useState(true)
+  const [draggedId, setDraggedId] = useState<string | null>(null)
+  const [dragOverCol, setDragOverCol] = useState<BriefItemStatus | null>(null)
 
-  // End the Liquid Glass Gooey Split bridge animation cleanly after initial mount
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSplitting(false), 620)
-    return () => window.clearTimeout(timer)
-  }, [])
-
-  const counts = {
-    all: project.reviewItems.length,
-    confirmed: project.reviewItems.filter((r) => r.status === 'confirmed').length,
-    unclear: project.reviewItems.filter((r) => r.status === 'unclear').length,
-    missing: project.reviewItems.filter((r) => r.status === 'missing').length,
+  const handleDragStart = (e: DragEvent<HTMLDivElement>, id: string) => {
+    setDraggedId(id)
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', id)
   }
 
-  const visibleItems =
-    filter === 'all'
-      ? project.reviewItems
-      : project.reviewItems.filter((r) => r.status === filter)
+  const handleDragOver = (e: DragEvent<HTMLDivElement>, colStatus: BriefItemStatus) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    if (dragOverCol !== colStatus) setDragOverCol(colStatus)
+  }
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>, colStatus: BriefItemStatus) => {
+    e.preventDefault()
+    const id = e.dataTransfer.getData('text/plain') || draggedId
+    setDragOverCol(null)
+    setDraggedId(null)
+    if (id) onMoveReviewItem(id, colStatus)
+  }
 
   return (
-    <section aria-label="Split Brief Review" className="@container relative w-full">
-      {/* Header strip above split cards */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <section aria-label="Split Brief Review" className="@container relative w-full space-y-5 overflow-x-clip">
+      {/* Header strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-[-0.03em] text-neutral-950 sm:text-3xl">
+            <h1 className="text-2xl font-semibold tracking-[-0.03em] text-neutral-950 sm:text-3xl dark:text-white">
               {project.title}
             </h1>
-            <span className="rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium text-neutral-600">
+            <span className="rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium text-neutral-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-300">
               Round {project.iteration}/2
             </span>
           </div>
-          <p className="mt-0.5 text-sm text-neutral-500">
-            {project.clientName} · Hover or click any highlighted quote on either side to inspect
+          <p className="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">
+            {project.clientName} · Drag any card between Confirmed, Unclear, or Missing to refine questions
           </p>
         </div>
 
         <button
           type="button"
           onClick={onReplaySplit}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-600 transition-colors hover:border-black/20 hover:text-neutral-950"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-600 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-black/20 hover:text-neutral-950 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:border-white/25 dark:hover:text-white"
         >
           <HugeiconsIcon icon={RefreshIcon} className="size-3.5" />
-          Replay split animation
+          Replay reveal
         </button>
       </div>
 
-      {/* Legend Bar */}
-      <div className="mb-4 flex flex-wrap items-center gap-4 rounded-2xl border border-black/[0.06] bg-white/80 px-4 py-2.5 text-xs text-neutral-600">
-        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800">
-          <span className="size-2.5 rounded-full bg-emerald-500" />
-          Green: Confirmed requirement ({counts.confirmed})
-        </span>
-        <span className="inline-flex items-center gap-1.5 font-medium text-amber-800">
-          <span className="size-2.5 rounded-full bg-amber-500" />
-          Yellow: Vague / Unclear term ({counts.unclear})
-        </span>
-        <span className="inline-flex items-center gap-1.5 font-medium text-rose-800">
-          <span className="size-2.5 rounded-full bg-rose-500" />
-          Red: Missing decision ({counts.missing})
-        </span>
-      </div>
+      {/* SINGLE CLIENT REQUEST BOX ON TOP */}
+      <motion.div
+        key={`req-${splitPulseKey}`}
+        initial={{ opacity: 0, y: 12, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: 'spring', bounce: 0, duration: 0.38 }}
+        className="br-card-shadow rounded-[26px] border border-black/[0.07] bg-white/95 p-5 backdrop-blur-md sm:p-6 dark:border-white/10 dark:bg-[#0d0e10]/95"
+      >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-mono text-[11px] font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500">
+              01 · Client Request
+            </p>
+            <h2 className="mt-0.5 text-base font-semibold tracking-tight text-neutral-950 sm:text-lg dark:text-white">
+              Original Client Message (Quoted)
+            </h2>
+          </div>
 
-      {/* Split Stage with GlassSelect/GlassPopup-inspired Gooey Neck Bridge + GlassCard Rim */}
-      <div className="relative grid grid-cols-1 gap-5 @[700px]:grid-cols-2">
-        {/* Gooey Liquid Bridge between cards during split transition */}
-        <AnimatePresence>
-          {splitting && (
-            <motion.div
-              key={`bridge-${splitPulseKey}`}
-              aria-hidden
-              initial={{ opacity: 0.95, scaleX: 1.45, scaleY: 1 }}
-              animate={{ opacity: 0, scaleX: 0.15, scaleY: 0.25 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.56, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-none absolute top-1/2 left-1/2 z-30 hidden h-24 w-36 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/80 bg-white/85 shadow-[0_12px_40px_rgba(0,0,0,0.12)] backdrop-blur-xl @[700px]:block"
-            />
-          )}
-        </AnimatePresence>
-
-        {/* LEFT CARD: Original Client Response */}
-        <motion.div
-          key={`left-${splitPulseKey}-${project.id}`}
-          initial={{ opacity: 0.4, x: 48, scale: 0.94, filter: 'blur(4px)' }}
-          animate={{ opacity: 1, x: 0, scale: 1, filter: 'blur(0px)' }}
-          transition={GOOEY_SPLIT_SPRING}
-          className="h-full"
-        >
-          <GlassCard
-            live={splitting}
-            tint={0.92}
-            blur={4}
-            className="flex h-full flex-col rounded-[28px] p-5 sm:p-6"
+          <button
+            type="button"
+            onClick={() => {
+              if (!editingOriginal) setDraftOriginal(project.originalText)
+              setEditingOriginal((prev) => !prev)
+            }}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-black/[0.08] bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-200 dark:hover:bg-white/[0.1]"
           >
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div>
-                <p className="font-mono text-[11px] font-medium tracking-wider text-neutral-400 uppercase">
-                  01 · Original Client Message
-                </p>
-                <h2 className="mt-0.5 text-lg font-semibold tracking-tight text-neutral-950">
-                  Client Request (Quoted)
-                </h2>
-              </div>
+            <HugeiconsIcon icon={PencilEdit02Icon} className="size-3.5" />
+            {editingOriginal ? 'Cancel' : 'Edit wording'}
+          </button>
+        </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (!editingOriginal) setDraftOriginal(project.originalText)
-                  setEditingOriginal((prev) => !prev)
-                }}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-50"
-              >
-                <HugeiconsIcon icon={PencilEdit02Icon} className="size-3.5" />
-                {editingOriginal ? 'Cancel' : 'Edit wording'}
-              </button>
-            </div>
-
-            <div className="flex-1 rounded-2xl border border-black/[0.06] bg-white/95 p-4 sm:p-5">
-              {editingOriginal ? (
-                <div className="flex flex-col gap-3">
-                  <textarea
-                    rows={7}
-                    value={draftOriginal}
-                    onChange={(e) => setDraftOriginal(e.target.value)}
-                    className="w-full resize-y rounded-xl border border-black/[0.08] bg-neutral-50/70 p-3 text-sm leading-relaxed text-neutral-900 outline-none focus:ring-2 focus:ring-sky-500/40"
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingOriginal(false)
-                        if (draftOriginal.trim()) onReanalyzeText(draftOriginal.trim())
-                      }}
-                      className="cursor-pointer rounded-full bg-neutral-950 px-4 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800"
-                    >
-                      Re-audit brief
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-[15px] leading-[1.75] whitespace-pre-wrap text-neutral-800">
-                  {renderHighlightedOriginal(
-                    project.originalText,
-                    project.highlights,
-                    activeReviewId,
-                    setActiveReviewId,
-                  )}
-                </p>
-              )}
-            </div>
-
-            {/* Attached files & Guided guardrails footer */}
-            <div className="mt-4 flex flex-col gap-2.5">
-              {project.attachments.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] text-neutral-400">Attachments:</span>
-                  {project.attachments.map((att) => (
-                    <span
-                      key={att.id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.07] bg-white/90 px-2.5 py-1 text-[11px] font-medium text-neutral-700"
-                    >
-                      <HugeiconsIcon
-                        icon={att.kind === 'image' ? Image01Icon : File01Icon}
-                        className="size-3 text-neutral-500"
-                      />
-                      {att.name}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2 text-[11px] text-neutral-500">
-                <span className="rounded-full bg-black/[0.04] px-2.5 py-0.5">
-                  Pricing: {project.guidedAnswers.pricingModel}
-                </span>
-                <span className="rounded-full bg-black/[0.04] px-2.5 py-0.5">
-                  Copy: {project.guidedAnswers.contentOwner}
-                </span>
-                <span className="rounded-full bg-black/[0.04] px-2.5 py-0.5">
-                  Revisions: {project.guidedAnswers.revisionRounds}
-                </span>
-              </div>
-            </div>
-          </GlassCard>
-        </motion.div>
-
-        {/* RIGHT CARD: Analyzed Review Summary */}
-        <motion.div
-          key={`right-${splitPulseKey}-${project.id}`}
-          initial={{ opacity: 0.4, x: -48, scale: 0.94, filter: 'blur(4px)' }}
-          animate={{ opacity: 1, x: 0, scale: 1, filter: 'blur(0px)' }}
-          transition={GOOEY_SPLIT_SPRING}
-          className="h-full"
-        >
-          <GlassCard
-            live={splitting}
-            tint={0.92}
-            blur={4}
-            className="flex h-full flex-col rounded-[28px] p-5 sm:p-6"
-          >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="font-mono text-[11px] font-medium tracking-wider text-neutral-400 uppercase">
-                  02 · Analyzed Audit Summary
-                </p>
-                <h2 className="mt-0.5 text-lg font-semibold tracking-tight text-neutral-950">
-                  Confirmed vs. Unclear vs. Missing
-                </h2>
-              </div>
-
-              <GlassTabs
-                aria-label="Filter review items"
-                size="sm"
-                value={filter}
-                onValueChange={(v) => setFilter(v as ReviewFilter)}
-                options={[
-                  { value: 'all', label: `All (${counts.all})` },
-                  { value: 'confirmed', label: `Green (${counts.confirmed})` },
-                  { value: 'unclear', label: `Yellow (${counts.unclear})` },
-                  { value: 'missing', label: `Red (${counts.missing})` },
-                ]}
+        <div className="rounded-2xl border border-black/[0.06] bg-neutral-50/50 p-4 dark:border-white/[0.07] dark:bg-white/[0.02]">
+          {editingOriginal ? (
+            <div className="flex flex-col gap-3">
+              <textarea
+                rows={4}
+                value={draftOriginal}
+                onChange={(e) => setDraftOriginal(e.target.value)}
+                className="w-full resize-y rounded-xl border border-black/[0.08] bg-white p-3 text-sm leading-relaxed text-neutral-900 outline-none focus:ring-2 focus:ring-sky-500/40 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100"
               />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingOriginal(false)
+                    if (draftOriginal.trim()) onReanalyzeText(draftOriginal.trim())
+                  }}
+                  className="cursor-pointer rounded-full bg-neutral-950 px-4 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                >
+                  Re-audit brief
+                </button>
+              </div>
             </div>
+          ) : (
+            <p className="text-[15px] leading-[1.7] whitespace-pre-wrap text-neutral-800 dark:text-neutral-200">
+              {renderHighlightedOriginal(
+                project.originalText,
+                project.highlights,
+                activeReviewId,
+                setActiveReviewId,
+              )}
+            </p>
+          )}
+        </div>
 
-            {/* Staggered Audit List (mirrors GlassPopup itemsGap: 0.06s arrival) */}
-            <div className="panel-scroll max-h-[420px] flex-1 space-y-2.5 overflow-y-auto pr-1">
-              {visibleItems.map((item, idx) => {
-                const st = STATUS_STYLE[item.status]
-                const isActive = activeReviewId === item.id
-                const Icon =
-                  item.status === 'confirmed'
-                    ? CheckmarkCircle02Icon
-                    : item.status === 'unclear'
-                      ? HelpCircleIcon
-                      : Alert02Icon
-
-                return (
-                  <motion.div
-                    key={item.id}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{
-                      delay: 0.14 + idx * 0.045,
-                      duration: 0.24,
-                      ease: [0.2, 0.8, 0.2, 1],
-                    }}
-                    onMouseEnter={() => setActiveReviewId(item.id)}
-                    onMouseLeave={() => setActiveReviewId(null)}
-                    className={`rounded-2xl border p-3.5 transition-all duration-150 ${st.border} ${st.bg} ${
-                      isActive ? 'ring-2 ring-neutral-900/20 shadow-sm' : ''
-                    }`}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
+          <div className="flex flex-wrap items-center gap-2">
+            {project.attachments.length > 0 && (
+              <>
+                <span className="font-mono text-neutral-400 dark:text-neutral-500">Attachments:</span>
+                {project.attachments.map((att) => (
+                  <span
+                    key={att.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.07] bg-white px-2.5 py-0.5 font-medium text-neutral-700 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-200"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <HugeiconsIcon
-                          icon={Icon}
-                          className={`size-4 shrink-0 ${
-                            item.status === 'confirmed'
-                              ? 'text-emerald-600'
-                              : item.status === 'unclear'
-                                ? 'text-amber-600'
-                                : 'text-rose-600'
-                          }`}
-                        />
-                        <h3 className="text-[13px] font-semibold text-neutral-950">{item.title}</h3>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${st.badge}`}
-                      >
-                        {st.label}
-                      </span>
+                    <HugeiconsIcon
+                      icon={att.kind === 'image' ? Image01Icon : File01Icon}
+                      className="size-3 text-neutral-500 dark:text-neutral-400"
+                    />
+                    {att.name}
+                  </span>
+                ))}
+              </>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <span className="rounded-full bg-black/[0.04] px-2.5 py-0.5 dark:bg-white/[0.07]">
+              Pricing: {project.guidedAnswers.pricingModel}
+            </span>
+            <span className="rounded-full bg-black/[0.04] px-2.5 py-0.5 dark:bg-white/[0.07]">
+              Copy: {project.guidedAnswers.contentOwner}
+            </span>
+            <span className="rounded-full bg-black/[0.04] px-2.5 py-0.5 dark:bg-white/[0.07]">
+              Revisions: {project.guidedAnswers.revisionRounds}
+            </span>
+          </div>
+        </div>
+      </motion.div>
+
+      {/* 3 SIDE-BY-SIDE DRAGGABLE REVIEW BOXES (Confirmed | Unclear | Missing) */}
+      <div className="grid grid-cols-1 gap-4 @[760px]:grid-cols-3">
+        {COLUMNS.map((col, colIdx) => {
+          const items = project.reviewItems.filter((r) => r.status === col.status)
+          const isOver = dragOverCol === col.status
+          return (
+            <motion.div
+              key={`${col.status}-${splitPulseKey}`}
+              initial={{ opacity: 0, y: 16, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{
+                delay: 0.05 + colIdx * 0.055,
+                type: 'spring',
+                stiffness: 200,
+                damping: 22,
+              }}
+              onDragOver={(e) => handleDragOver(e, col.status)}
+              onDragLeave={() => setDragOverCol((curr) => (curr === col.status ? null : curr))}
+              onDrop={(e) => handleDrop(e, col.status)}
+              className="flex flex-col"
+            >
+              <div
+                className={`br-card-shadow flex h-full flex-col overflow-hidden rounded-[24px] border border-black/[0.07] bg-white/95 p-4 backdrop-blur-md transition-[box-shadow,border-color] duration-150 dark:border-white/10 dark:bg-[#0e1013]/95 ${
+                  isOver ? col.dropHighlight : ''
+                }`}
+              >
+                {/* Column Header */}
+                <div className="mb-3 flex items-start justify-between gap-2 px-0.5">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className={`size-2 rounded-full ${col.dotClass}`} />
+                      <h3 className="text-[15px] font-semibold tracking-tight text-neutral-950 dark:text-white">
+                        {col.title}
+                      </h3>
                     </div>
-
-                    {item.quote && (
-                      <p className="mt-2 rounded-lg bg-white/80 px-2.5 py-1.5 font-mono text-[11px] text-neutral-700">
-                        Quoted: “{item.quote}”
-                      </p>
-                    )}
-
-                    <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
-                      {item.explanation}
+                    <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                      {col.subtitle}
                     </p>
-                  </motion.div>
-                )
-              })}
-            </div>
-          </GlassCard>
-        </motion.div>
+                  </div>
+                  <span
+                    className={`grid size-6 place-items-center rounded-full font-mono text-[11px] font-semibold tabular-nums ${col.badgeClass}`}
+                  >
+                    {items.length}
+                  </span>
+                </div>
+
+                {/* Draggable Cards List */}
+                <div className="panel-scroll min-h-[160px] max-h-[380px] flex-1 space-y-2.5 overflow-y-auto pr-0.5">
+                  {items.length === 0 ? (
+                    <div className="flex h-36 items-center justify-center rounded-2xl border border-dashed border-black/[0.09] px-4 text-center text-xs text-neutral-400 dark:border-white/12 dark:text-neutral-500">
+                      Drag any card here to reclassify as {col.title.toLowerCase()}
+                    </div>
+                  ) : (
+                    items.map((item) => {
+                      const isActive = activeReviewId === item.id
+                      const nextCol =
+                        COLUMNS[(COLUMNS.findIndex((c) => c.status === col.status) + 1) % 3]
+                      return (
+                        <motion.div
+                          key={item.id}
+                          layout
+                          draggable
+                          onDragStart={(e) =>
+                            handleDragStart(e as unknown as DragEvent<HTMLDivElement>, item.id)
+                          }
+                          onDragEnd={() => {
+                            setDraggedId(null)
+                            setDragOverCol(null)
+                          }}
+                          onMouseEnter={() => setActiveReviewId(item.id)}
+                          onMouseLeave={() => setActiveReviewId(null)}
+                          className={`group relative cursor-grab rounded-2xl border-y border-r border-black/[0.06] border-l-[3.5px] bg-white/95 p-3 shadow-[0_1px_2px_rgba(10,10,12,0.03)] active:cursor-grabbing dark:border-t-white/[0.09] dark:border-r-white/[0.09] dark:border-b-white/[0.09] dark:bg-[#16181e] ${
+                            col.borderAccent
+                          } ${
+                            draggedId === item.id
+                              ? 'scale-[0.98] opacity-55'
+                              : isActive
+                                ? 'ring-1 ring-black/15 dark:ring-white/25'
+                                : 'hover:border-t-black/15 hover:border-r-black/15 hover:border-b-black/15 dark:hover:border-t-white/20 dark:hover:border-r-white/20 dark:hover:border-b-white/20'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex min-w-0 items-start gap-2">
+                              <span className="mt-0.5">
+                                <GripDots />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-[13px] leading-snug font-semibold text-neutral-950 dark:text-neutral-100">
+                                  {cleanDisplayTitle(item)}
+                                </p>
+                                <p className="mt-1 font-mono text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                                  {item.movedByUser
+                                    ? item.explanation
+                                    : item.quote
+                                      ? `Quote: "${item.quote}"`
+                                      : 'No phrase in the request'}
+                                </p>
+                              </div>
+                            </div>
+
+                            {/* Quick cycle move button for keyboard / mobile convenience */}
+                            <button
+                              type="button"
+                              title={`Move to ${nextCol.title}`}
+                              aria-label={`Move "${cleanDisplayTitle(item)}" to ${nextCol.title}`}
+                              onClick={() => onMoveReviewItem(item.id, nextCol.status)}
+                              className="shrink-0 cursor-pointer rounded-lg p-1 text-neutral-400 opacity-75 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 hover:bg-black/5 hover:text-neutral-800 focus-visible:opacity-100 dark:hover:bg-white/10 dark:hover:text-white"
+                            >
+                              <HugeiconsIcon icon={ArrowLeftRightIcon} className="size-3.5" />
+                            </button>
+                          </div>
+                        </motion.div>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          )
+        })}
       </div>
     </section>
   )

@@ -28,15 +28,20 @@ export function GuidedQuestionsDialog({
 
   return (
     <GlassDialog open={open} onOpenChange={onOpenChange}>
-      <GlassDialogContent className="w-[min(32rem,calc(100%-2rem))]">
+      <GlassDialogContent
+        tint={0.94}
+        blur={14}
+        dim={0.4}
+        className="w-[min(32rem,calc(100%-2rem))]"
+      >
         <GlassDialogTitle>Quick Scope Calibration</GlassDialogTitle>
         <GlassDialogDescription>
-          Before BriefReady generates your client questions and checklist, confirm 3 quick guardrails for this project.
+          Before Clarifi generates your client questions and checklist, confirm 3 quick guardrails for this project.
         </GlassDialogDescription>
 
         <div className="mt-1 flex flex-col gap-4 text-left">
           <div>
-            <p className="mb-1.5 text-xs font-semibold text-neutral-700">
+            <p className="mb-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300">
               1. How will you price this engagement?
             </p>
             <GlassTabs
@@ -44,7 +49,10 @@ export function GuidedQuestionsDialog({
               size="sm"
               value={answers.pricingModel}
               onValueChange={(val) =>
-                setAnswers((prev) => ({ ...prev, pricingModel: val as GuidedAnswers['pricingModel'] }))
+                setAnswers((prev) => ({
+                  ...prev,
+                  pricingModel: val as GuidedAnswers['pricingModel'],
+                }))
               }
               options={[
                 { value: 'Fixed scope', label: 'Fixed scope' },
@@ -55,7 +63,7 @@ export function GuidedQuestionsDialog({
           </div>
 
           <div>
-            <p className="mb-1.5 text-xs font-semibold text-neutral-700">
+            <p className="mb-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300">
               2. Who provides copy & final content?
             </p>
             <GlassTabs
@@ -63,7 +71,10 @@ export function GuidedQuestionsDialog({
               size="sm"
               value={answers.contentOwner}
               onValueChange={(val) =>
-                setAnswers((prev) => ({ ...prev, contentOwner: val as GuidedAnswers['contentOwner'] }))
+                setAnswers((prev) => ({
+                  ...prev,
+                  contentOwner: val as GuidedAnswers['contentOwner'],
+                }))
               }
               options={[
                 { value: 'Client provides', label: 'Client provides' },
@@ -74,7 +85,7 @@ export function GuidedQuestionsDialog({
           </div>
 
           <div>
-            <p className="mb-1.5 text-xs font-semibold text-neutral-700">
+            <p className="mb-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300">
               3. Included revision cap
             </p>
             <GlassTabs
@@ -82,7 +93,10 @@ export function GuidedQuestionsDialog({
               size="sm"
               value={answers.revisionRounds}
               onValueChange={(val) =>
-                setAnswers((prev) => ({ ...prev, revisionRounds: val as GuidedAnswers['revisionRounds'] }))
+                setAnswers((prev) => ({
+                  ...prev,
+                  revisionRounds: val as GuidedAnswers['revisionRounds'],
+                }))
               }
               options={[
                 { value: '2 rounds', label: '2 rounds' },
@@ -95,7 +109,7 @@ export function GuidedQuestionsDialog({
           <div>
             <label
               htmlFor="guided-extra-notes"
-              className="mb-1.5 block text-xs font-semibold text-neutral-700"
+              className="mb-1.5 block text-xs font-semibold text-neutral-700 dark:text-neutral-300"
             >
               Any out-of-scope guardrail? (optional)
             </label>
@@ -105,17 +119,14 @@ export function GuidedQuestionsDialog({
               value={answers.extraNotes}
               onChange={(e) => setAnswers((prev) => ({ ...prev, extraNotes: e.target.value }))}
               placeholder="e.g. Exclude SEO migration & backend hosting"
-              className="h-11 w-full rounded-2xl border border-black/[0.08] bg-black/[0.03] px-4 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus-visible:ring-2 focus-visible:ring-[#3291FF]"
+              className="h-11 w-full rounded-2xl border border-black/[0.08] bg-black/[0.03] px-4 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:ring-2 focus:ring-[#3291FF] dark:border-white/12 dark:bg-white/[0.05] dark:text-white dark:placeholder:text-neutral-500"
             />
           </div>
         </div>
 
         <GlassDialogFooter>
           <GlassDialogClose>Skip</GlassDialogClose>
-          <GlassDialogClose
-            variant="solid"
-            onClick={() => onConfirm(answers)}
-          >
+          <GlassDialogClose variant="solid" onClick={() => onConfirm(answers)}>
             Confirm & Analyze
           </GlassDialogClose>
         </GlassDialogFooter>

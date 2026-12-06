@@ -473,12 +473,171 @@ export function analyzeClientRequest(params: {
 
   return {
     highlights: dedupeHighlights(highlights),
-    reviewItems,
+    reviewItems: reviewItems.map((item) => {
+      const matchingQ =
+        questions.find(
+          (q) =>
+            (item.quote && q.reason.toLowerCase().includes(item.quote.toLowerCase())) ||
+            q.reason.toLowerCase().includes(item.title.toLowerCase()),
+        ) ?? null
+      return {
+        ...item,
+        suggestedQuestion:
+          matchingQ?.question ??
+          (item.quote
+            ? `Could you clarify what you have in mind for "${item.quote}"?`
+            : `Could you share details on ${item.title.toLowerCase()}?`),
+      }
+    }),
     confirmedFacts,
     todoItems,
     questions: questions.slice(0, 6),
     draftIntro: greetingByTone[profile.tone],
     draftClosing: closingByTone[profile.tone],
+  }
+}
+
+/**
+ * Rebuilds questions and tracker lists smoothly whenever a freelancer drags a review card
+ * across Confirmed / Unclear / Missing columns.
+ */
+export function syncReviewItemMove(
+  project: BriefProject,
+  itemId: string,
+  targetStatus: ReviewItem['status'],
+): Pick<BriefProject, 'reviewItems' | 'questions' | 'confirmedFacts' | 'todoItems'> {
+  const targetItem = project.reviewItems.find((r) => r.id === itemId)
+  if (!targetItem || targetItem.status === targetStatus) {
+    return {
+      reviewItems: project.reviewItems,
+      questions: project.questions,
+      confirmedFacts: project.confirmedFacts,
+      todoItems: project.todoItems,
+    }
+  }
+
+  const movedLabel =
+    targetStatus === 'confirmed'
+      ? 'Marked confirmed by you'
+      : targetStatus === 'unclear'
+        ? 'Marked unclear by you'
+        : 'Moved here by you'
+
+  const nextReviewItems = project.reviewItems.map((r) =>
+    r.id === itemId
+      ? {
+          ...r,
+          status: targetStatus,
+          movedByUser: true,
+          explanation: movedLabel,
+        }
+      : r,
+  )
+
+  const cleanTitle = targetItem.title.replace(
+    /^(Deliverable|Constraint \/ Spec|Asset \/ Context|Milestone \/ Constraint|Vague term):\s*/i,
+    '',
+  )
+
+  // Rebuild questions cleanly from items that are unclear or missing, preserving user edits on existing questions
+  const linkedQId = `q-move-${itemId}`
+  let nextQuestions = [...project.questions]
+  let nextConfirmed = [...project.confirmedFacts]
+  let nextTodos = [...project.todoItems]
+
+  if (targetStatus === 'confirmed') {
+    // Remove question matched to this item
+    nextQuestions = nextQuestions.filter(
+      (q) =>
+        q.id !== linkedQId &&
+        !(targetItem.quote && q.reason.toLowerCase().includes(targetItem.quote.toLowerCase())) &&
+        !q.reason.toLowerCase().includes(targetItem.title.toLowerCase()),
+    )
+    // Remove from todoItems and add to confirmedFacts
+    nextTodos = nextTodos.filter(
+      (t) =>
+        t.id !== `todo-move-${itemId}` &&
+        !(targetItem.quote && t.linkedQuote?.toLowerCase() === targetItem.quote.toLowerCase()) &&
+        !t.task.toLowerCase().includes(cleanTitle.toLowerCase()),
+    )
+    if (!nextConfirmed.some((f) => f.id === `fact-move-${itemId}`)) {
+      nextConfirmed.push({
+        id: `fact-move-${itemId}`,
+        category: targetItem.category,
+        label: cleanTitle,
+        detail: 'Marked confirmed by you during review.',
+        quote: targetItem.quote,
+        round: project.iteration,
+      })
+    }
+  } else {
+    // Moved to unclear or missing: remove from confirmedFacts, ensure a question & todo exist
+    nextConfirmed = nextConfirmed.filter(
+      (f) =>
+        f.id !== `fact-move-${itemId}` &&
+        !(targetItem.quote && f.quote?.toLowerCase() === targetItem.quote.toLowerCase()) &&
+        f.label.toLowerCase() !== cleanTitle.toLowerCase(),
+    )
+
+    const questionText =
+      targetItem.suggestedQuestion ??
+      (targetItem.quote
+        ? `Could you clarify more details about "${targetItem.quote}"?`
+        : `Could you confirm your expectations for ${cleanTitle.toLowerCase()}?`)
+
+    const alreadyHasQuestion = nextQuestions.some(
+      (q) =>
+        q.id === linkedQId ||
+        (targetItem.quote && q.reason.toLowerCase().includes(targetItem.quote.toLowerCase())) ||
+        q.reason.toLowerCase().includes(targetItem.title.toLowerCase()),
+    )
+
+    if (!alreadyHasQuestion) {
+      nextQuestions.push({
+        id: linkedQId,
+        priority: targetStatus === 'missing' ? 'high' : 'medium',
+        question: questionText,
+        reason: targetItem.quote ? `Clarify "${targetItem.quote}"` : cleanTitle,
+        included: true,
+        category: targetItem.category,
+      })
+    }
+
+    const todoId = `todo-move-${itemId}`
+    const hasTodo = nextTodos.some(
+      (t) =>
+        t.id === todoId ||
+        (targetItem.quote && t.linkedQuote?.toLowerCase() === targetItem.quote.toLowerCase()),
+    )
+    if (!hasTodo) {
+      nextTodos.push({
+        id: todoId,
+        category: targetItem.category,
+        task:
+          targetStatus === 'missing'
+            ? `Confirm ${cleanTitle}`
+            : `Clarify ${cleanTitle}`,
+        severity: targetStatus,
+        priority: targetStatus === 'missing' ? 'high' : 'medium',
+        done: false,
+        linkedQuote: targetItem.quote,
+        round: project.iteration,
+      })
+    } else {
+      nextTodos = nextTodos.map((t) =>
+        t.id === todoId ||
+        (targetItem.quote && t.linkedQuote?.toLowerCase() === targetItem.quote.toLowerCase())
+          ? { ...t, severity: targetStatus, done: false }
+          : t,
+      )
+    }
+  }
+
+  return {
+    reviewItems: nextReviewItems,
+    questions: nextQuestions,
+    confirmedFacts: nextConfirmed,
+    todoItems: nextTodos,
   }
 }
 
@@ -523,7 +682,7 @@ export function createInitialSeedProjects(profile: FreelancerProfile): BriefProj
           summaryNote: 'Brand assets and screenshot archive confirmed for tomorrow morning.',
         },
       ],
-      shareUrl: 'https://briefready.app/f/pulsemetric-mvp-8k2a',
+      shareUrl: 'https://clarifi.app/f/pulsemetric-mvp-8k2a',
     },
   ]
 }
