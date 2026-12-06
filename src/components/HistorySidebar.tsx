@@ -31,6 +31,7 @@ import {
   GlassMenuTrigger,
 } from '@/components/liquid-glass/glass-menu'
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
+import { formatWhen } from '@/lib/format'
 import type { BriefProject } from '@/types/brief'
 
 interface HistorySidebarProps {
@@ -186,7 +187,7 @@ export function HistorySidebar({
                           {p.clientName}
                         </p>
                         <div className="mt-2 flex items-center justify-between pl-3 font-mono text-[10px] tabular-nums text-neutral-400">
-                          <span>{p.updatedAt}</span>
+                          <span>{formatWhen(p.updatedAt)}</span>
                           <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-neutral-600">
                             {p.stage === 'composer' ? 'Draft' : `${p.iteration}/2`}
                           </span>

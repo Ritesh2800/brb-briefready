@@ -2,7 +2,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import {
   CheckmarkCircle02Icon,
   Layers01Icon,
-  RotateCcwIcon,
+  Link02Icon,
   SparklesIcon,
   Task01Icon,
 } from '@hugeicons/core-free-icons'
@@ -12,26 +12,25 @@ import { useMemo, useState } from 'react'
 import { GlassActionButton, GlassBadge } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { SAMPLE_PRESETS } from '@/lib/briefEngine'
+import { formatWhen } from '@/lib/format'
 import type { BriefProject, TrackerCategory } from '@/types/brief'
+import { TRACKER_CATEGORIES } from '@/types/brief'
 
 interface ProjectTrackersSectionProps {
   project: BriefProject
   onToggleTodo: (todoId: string, done: boolean) => void
-  onSubmitFollowUp: (replyText: string) => void
+  /** Sends the reply to the server; rejects on failure. */
+  onSubmitFollowUp: (replyText: string) => Promise<unknown>
+  onOpenFormPreview: () => void
 }
 
-const CATEGORIES: TrackerCategory[] = [
-  'Goals & Audience',
-  'Deliverables & Scope',
-  'Timeline & Dates',
-  'Constraints & Assets',
-]
+const CATEGORIES: readonly TrackerCategory[] = TRACKER_CATEGORIES
 
 export function ProjectTrackersSection({
   project,
   onToggleTodo,
   onSubmitFollowUp,
+  onOpenFormPreview,
 }: ProjectTrackersSectionProps) {
   const [followUpText, setFollowUpText] = useState('')
   const [resetBtnKey, setResetBtnKey] = useState(0)
@@ -46,30 +45,31 @@ export function ProjectTrackersSection({
       )
     : 100
 
+  const confirmedFacts = project.confirmedFacts
   const factsByCategory = useMemo(() => {
-    const map = new Map<TrackerCategory, typeof project.confirmedFacts>()
+    const map = new Map<TrackerCategory, typeof confirmedFacts>()
     CATEGORIES.forEach((c) => map.set(c, []))
-    project.confirmedFacts.forEach((f) => {
+    confirmedFacts.forEach((f) => {
       map.get(f.category)?.push(f)
     })
     return map
-  }, [project.confirmedFacts])
+  }, [confirmedFacts])
 
-  const simulateClientReply = () => {
-    const preset =
-      SAMPLE_PRESETS.find((p) => p.title === project.title) ?? SAMPLE_PRESETS[0]
-    const sample =
-      project.iteration === 0 ? preset.sampleFollowUp1 : preset.sampleFollowUp2
-    setFollowUpText(sample)
-  }
+  const pendingSubmissions = project.submissions.filter((s) => s.appliedRound === null)
 
   const handleFollowUp = async () => {
     if (!followUpText.trim()) {
       toast.warning('Paste the client follow-up response first')
       throw new Error('Empty follow-up')
     }
-    await new Promise((r) => setTimeout(r, 600))
-    onSubmitFollowUp(followUpText.trim())
+    try {
+      await onSubmitFollowUp(followUpText.trim())
+    } catch (error) {
+      toast.error('Could not process the reply', {
+        description: error instanceof Error ? error.message : 'Please try again.',
+      })
+      throw error
+    }
     setFollowUpText('')
     setResetBtnKey((k) => k + 1)
   }
@@ -289,11 +289,16 @@ export function ProjectTrackersSection({
                 key={f.round}
                 className="rounded-2xl border border-black/[0.06] bg-neutral-50/70 p-3.5"
               >
-                <div className="flex items-center justify-between font-mono text-[11px] text-neutral-500">
-                  <span>Follow-up Round {f.round} Applied</span>
-                  <span>{f.timestamp} · +{f.resolvedCount} resolved</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-neutral-500">
+                  <span>
+                    Round {f.round} · {f.source === 'client_form' ? 'Client form answers' : 'Client reply'}
+                  </span>
+                  <span>
+                    {formatWhen(f.timestamp)} · +{f.resolvedCount} resolved
+                  </span>
                 </div>
-                <p className="mt-1.5 text-sm text-neutral-800">“{f.clientReply}”</p>
+                <p className="mt-1.5 text-sm whitespace-pre-wrap text-neutral-800">“{f.clientReply}”</p>
+                {f.summaryNote && <p className="mt-1 text-xs text-neutral-500">{f.summaryNote}</p>}
               </div>
             ))}
           </div>
@@ -324,11 +329,13 @@ export function ProjectTrackersSection({
               </label>
               <button
                 type="button"
-                onClick={simulateClientReply}
+                onClick={onOpenFormPreview}
                 className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-black/[0.08] bg-neutral-50 px-3 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
               >
-                <HugeiconsIcon icon={RotateCcwIcon} className="size-3" />
-                Simulate client reply
+                <HugeiconsIcon icon={Link02Icon} className="size-3" />
+                {pendingSubmissions.length
+                  ? `${pendingSubmissions.length} form answer${pendingSubmissions.length > 1 ? 's' : ''} waiting`
+                  : 'Client form & answers'}
               </button>
             </div>
 

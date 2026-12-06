@@ -13,38 +13,38 @@ import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { GuidedQuestionsDialog } from '@/components/GuidedQuestionsDialog'
-import { SAMPLE_PRESETS } from '@/lib/briefEngine'
-import type { BriefAttachment, FreelancerProfile, GuidedAnswers } from '@/types/brief'
+import { ACCEPTED_FILES, MAX_UPLOAD_BYTES } from '@/lib/briefsApi'
+import type { BriefAttachment, BriefProject, FreelancerProfile, GuidedAnswers } from '@/types/brief'
 
 interface BriefComposerProps {
   profile: FreelancerProfile
   initialTitle: string
   initialClientName: string
   initialText: string
-  initialAttachments: BriefAttachment[]
+  /** Files already uploaded for this brief. */
+  attachments: BriefAttachment[]
   initialGuided: GuidedAnswers
+  onUploadFiles: (files: File[]) => Promise<void>
+  onRemoveAttachment: (attachmentId: string) => void
+  /** Runs the analysis on the server; rejects on failure. */
   onAnalyze: (payload: {
     title: string
     clientName: string
     rawText: string
-    attachments: BriefAttachment[]
     guided: GuidedAnswers
-  }) => void
+  }) => Promise<BriefProject>
+  /** Called with the analysed brief once the page transition plays. */
+  onAnalyzed: (project: BriefProject) => void
 }
 
 const BRIEF_SWEEP_COLORS = ['#0f172a', '#2563eb', '#60a5fa', '#e0f2fe']
 
-function inferKind(filename: string): BriefAttachment['kind'] {
-  const lower = filename.toLowerCase()
-  if (/\.(png|jpg|jpeg|webp|gif|svg)$/.test(lower)) return 'image'
-  if (/brief|scope|spec|rfp/.test(lower)) return 'brief'
-  return 'document'
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+const EXTRACT_NOTE: Record<BriefAttachment['extractStatus'], string | null> = {
+  ok: null,
+  skipped: 'Image: shown to the AI as context',
+  empty: 'No text found',
+  unsupported: 'Text not readable',
+  failed: 'Text not readable',
 }
 
 export function BriefComposer({
@@ -52,14 +52,18 @@ export function BriefComposer({
   initialTitle,
   initialClientName,
   initialText,
-  initialAttachments,
+  attachments,
   initialGuided,
+  onUploadFiles,
+  onRemoveAttachment,
   onAnalyze,
+  onAnalyzed,
 }: BriefComposerProps) {
   const [title, setTitle] = useState(initialTitle)
   const [clientName, setClientName] = useState(initialClientName)
   const [text, setText] = useState(initialText)
-  const [attachments, setAttachments] = useState<BriefAttachment[]>(initialAttachments)
+  const [uploading, setUploading] = useState(0)
+  const analyzedRef = useRef<BriefProject | null>(null)
   const [guided, setGuided] = useState<GuidedAnswers>(initialGuided)
   const [guidedOpen, setGuidedOpen] = useState(false)
   const [guidedDone, setGuidedDone] = useState(false)
@@ -69,40 +73,32 @@ export function BriefComposer({
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const addFiles = (files: FileList | null) => {
+  const addFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return
-    const next: BriefAttachment[] = Array.from(files).map((f, idx) => ({
-      id: `att-${Date.now()}-${idx}`,
-      name: f.name,
-      sizeLabel: formatSize(f.size),
-      kind: inferKind(f.name),
-    }))
-    setAttachments((prev) => [...prev, ...next])
-    toast.success(`Attached ${next.length} file${next.length > 1 ? 's' : ''}`, {
-      description: next.map((f) => f.name).join(', '),
-    })
+    const list = Array.from(files)
+    const tooBig = list.filter((f) => f.size > MAX_UPLOAD_BYTES)
+    if (tooBig.length) {
+      toast.warning('Some files are larger than 10 MB', { description: tooBig.map((f) => f.name).join(', ') })
+    }
+    const ok = list.filter((f) => f.size <= MAX_UPLOAD_BYTES)
+    if (!ok.length) return
+    setUploading((n) => n + ok.length)
+    try {
+      await onUploadFiles(ok)
+    } finally {
+      setUploading((n) => n - ok.length)
+    }
   }
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    addFiles(e.target.files)
+    void addFiles(e.target.files)
     e.target.value = ''
   }
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault()
     setDragging(false)
-    addFiles(e.dataTransfer.files)
-  }
-
-  const applyPreset = (presetId: string) => {
-    const found = SAMPLE_PRESETS.find((p) => p.id === presetId)
-    if (!found) return
-    setTitle(found.title)
-    setClientName(found.clientName)
-    setText(found.text)
-    setAttachments(found.attachments)
-    setFocused(true)
-    setActionResetKey((k) => k + 1)
+    void addFiles(e.dataTransfer.files)
   }
 
   const runAnalysis = async () => {
@@ -112,7 +108,24 @@ export function BriefComposer({
       })
       throw new Error('Empty brief')
     }
-    await new Promise((resolve) => setTimeout(resolve, 680))
+    if (uploading > 0) {
+      toast.info('Files are still uploading', { description: 'Wait a moment, then continue.' })
+      throw new Error('Uploads pending')
+    }
+    analyzedRef.current = null
+    try {
+      analyzedRef.current = await onAnalyze({
+        title: title.trim(),
+        clientName: clientName.trim(),
+        rawText: text.trim(),
+        guided,
+      })
+    } catch (error) {
+      toast.error('Analysis failed', {
+        description: error instanceof Error ? error.message : 'Please try again.',
+      })
+      throw error
+    }
   }
 
   return (
@@ -145,21 +158,6 @@ export function BriefComposer({
               Clarify every detail before work begins.
             </span>
           </h1>
-        </div>
-
-        {/* Sample quick-fill pills */}
-        <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
-          <span className="mr-1 font-mono text-[11px] text-neutral-400">Try sample:</span>
-          {SAMPLE_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => applyPreset(preset.id)}
-              className="cursor-pointer rounded-full border border-black/[0.07] bg-white/90 px-3 py-1 text-xs font-medium text-neutral-700 transition-all duration-150 hover:border-black/20 hover:bg-white hover:text-neutral-950 active:scale-[0.97]"
-            >
-              {preset.label}
-            </button>
-          ))}
         </div>
 
         {/* Main Claude-style Centered Composer Card */}
@@ -216,7 +214,7 @@ export function BriefComposer({
           />
 
           {/* Attached Files Strip */}
-          {attachments.length > 0 && (
+          {(attachments.length > 0 || uploading > 0) && (
             <div className="mt-3 flex flex-wrap gap-2 border-t border-black/[0.05] pt-3">
               {attachments.map((att) => (
                 <span
@@ -229,16 +227,24 @@ export function BriefComposer({
                   />
                   <span className="max-w-[180px] truncate">{att.name}</span>
                   <span className="font-mono text-[10px] text-neutral-400">{att.sizeLabel}</span>
+                  {EXTRACT_NOTE[att.extractStatus] && (
+                    <span className="font-mono text-[10px] text-amber-700">{EXTRACT_NOTE[att.extractStatus]}</span>
+                  )}
                   <button
                     type="button"
                     aria-label={`Remove ${att.name}`}
-                    onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== att.id))}
+                    onClick={() => onRemoveAttachment(att.id)}
                     className="cursor-pointer rounded-full p-0.5 text-neutral-400 hover:bg-black/5 hover:text-neutral-800"
                   >
                     <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
                   </button>
                 </span>
               ))}
+              {uploading > 0 && (
+                <span className="inline-flex items-center gap-2 rounded-full border border-dashed border-black/[0.1] px-3 py-1.5 font-mono text-[11px] text-neutral-500">
+                  Uploading {uploading} file{uploading > 1 ? 's' : ''}…
+                </span>
+              )}
             </div>
           )}
 
@@ -249,7 +255,7 @@ export function BriefComposer({
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept=".pdf,.doc,.docx,.txt,.md,.png,.jpg,.jpeg,.webp"
+                accept={ACCEPTED_FILES}
                 onChange={handleFileChange}
                 className="hidden"
               />
@@ -289,13 +295,7 @@ export function BriefComposer({
                 from: 'center',
                 colors: BRIEF_SWEEP_COLORS,
                 change: () => {
-                  onAnalyze({
-                    title: title.trim() || 'Untitled Client Brief',
-                    clientName: clientName.trim() || 'Client Request',
-                    rawText: text.trim(),
-                    attachments,
-                    guided,
-                  })
+                  if (analyzedRef.current) onAnalyzed(analyzedRef.current)
                 },
               }}
             >
@@ -305,7 +305,7 @@ export function BriefComposer({
         </motion.div>
 
         <p className="mt-4 text-center font-mono text-[11px] text-neutral-400">
-          Press Continue to run Liquid Glass droplet merge → full-page wave sweep → split audit
+          Attach PDFs, Word files, text or images · Every confirmed point is checked against the client&apos;s exact words
         </p>
       </motion.div>
 

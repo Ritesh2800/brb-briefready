@@ -147,7 +147,18 @@ export function SplitReviewStage({
             </span>
           </div>
           <p className="mt-0.5 text-sm text-neutral-500">
-            {project.clientName} · Hover or click any highlighted quote on either side to inspect
+            {project.clientName ? `${project.clientName} · ` : ''}Hover or click any highlighted quote on either side to inspect
+          </p>
+          <p className="mt-1 font-mono text-[11px] text-neutral-400">
+            {project.analysisEngine === 'ai'
+              ? `AI review (${project.analysisMeta.model ?? 'Nemotron'}) · every quote verified against the client's text${
+                  project.analysisMeta.droppedQuotes
+                    ? ` · ${project.analysisMeta.droppedQuotes} unverifiable quote${project.analysisMeta.droppedQuotes > 1 ? 's' : ''} discarded`
+                    : ''
+                }`
+              : project.analysisEngine === 'rules'
+                ? `Rule-based review (AI unavailable${project.analysisMeta.fallbackReason ? `: ${project.analysisMeta.fallbackReason}` : ''})`
+                : ''}
           </p>
         </div>
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { AuthOnboarding } from '@/components/AuthOnboarding'
 import { BriefComposer } from '@/components/BriefComposer'
@@ -22,52 +22,20 @@ import {
   toProfilePatch,
   updateProfile,
 } from '@/lib/authApi'
-import {
-  analyzeClientRequest,
-  createInitialSeedProjects,
-  DEFAULT_GUIDED_ANSWERS,
-} from '@/lib/briefEngine'
+import * as api from '@/lib/briefsApi'
+import type { BriefPatch } from '@/lib/briefsApi'
 import type { BriefAttachment, BriefProject, FreelancerProfile, GuidedAnswers } from '@/types/brief'
-
-// Projects are still stored in the browser (no projects API yet), scoped per signed-in user.
-const STORAGE_PROJECTS_PREFIX = 'briefready_projects_v1'
 
 type AuthStatus = 'loading' | 'signed-out' | 'signed-in'
 
-function loadProjects(userId: string): BriefProject[] {
-  try {
-    const saved = localStorage.getItem(`${STORAGE_PROJECTS_PREFIX}:${userId}`)
-    if (saved) {
-      const parsed = JSON.parse(saved) as BriefProject[]
-      if (parsed.length > 0) return parsed
-    }
-  } catch {
-    // ignore
-  }
-  return [createEmptyComposerProject(), ...createInitialSeedProjects(DEFAULT_PROFILE)]
+const SAVE_DELAY_MS = 600
+
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Error && error.message ? error.message : fallback
 }
 
-function createEmptyComposerProject(): BriefProject {
-  return {
-    id: `proj-${Date.now()}`,
-    title: 'New Client Brief',
-    clientName: 'Pending Client',
-    updatedAt: 'Just now',
-    stage: 'composer',
-    iteration: 0,
-    originalText: '',
-    attachments: [],
-    guidedAnswers: { ...DEFAULT_GUIDED_ANSWERS },
-    highlights: [],
-    reviewItems: [],
-    confirmedFacts: [],
-    todoItems: [],
-    draftIntro: '',
-    draftClosing: '',
-    questions: [],
-    followUps: [],
-    shareUrl: `https://briefready.app/f/brief-${Math.random().toString(36).slice(2, 8)}`,
-  }
+function isEmptyDraft(p: BriefProject) {
+  return p.stage === 'composer' && !p.originalText.trim() && p.attachments.length === 0
 }
 
 export function App() {
@@ -75,9 +43,9 @@ export function App() {
   const [userId, setUserId] = useState<string | null>(null)
   const [profile, setProfile] = useState<FreelancerProfile>(DEFAULT_PROFILE)
 
-  const [projects, setProjects] = useState<BriefProject[]>(() => [createEmptyComposerProject()])
-
-  const [activeId, setActiveId] = useState<string>(() => projects[0]?.id ?? '')
+  const [projects, setProjects] = useState<BriefProject[]>([])
+  const [briefsStatus, setBriefsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  const [activeId, setActiveId] = useState<string>('')
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   )
@@ -105,17 +73,14 @@ export function App() {
           setAuthStatus('signed-out')
           return
         }
-        const nextProjects = loadProjects(me.user.id)
         setUserId(me.user.id)
         setProfile(toFreelancerProfile(me))
-        setProjects(nextProjects)
-        setActiveId(nextProjects[0].id)
         setAuthStatus('signed-in')
       },
       (error: unknown) => {
         if (cancelled) return
         setAuthStatus('signed-out')
-        toast.error(error instanceof Error ? error.message : 'Could not reach the server')
+        toast.error(errorMessage(error, 'Could not reach the server'))
       },
     )
     return () => {
@@ -123,15 +88,33 @@ export function App() {
     }
   }, [])
 
-  // Persist projects locally per user so sessions stay intact across reloads.
-  useEffect(() => {
-    if (!userId) return
+  const isAuthenticated = authStatus === 'signed-in' && profile.onboarded
+
+  // Load the freelancer's briefs once they are signed in and onboarded.
+  const loadBriefs = useCallback(async () => {
+    setBriefsStatus('loading')
     try {
-      localStorage.setItem(`${STORAGE_PROJECTS_PREFIX}:${userId}`, JSON.stringify(projects))
-    } catch {
-      // ignore
+      let list = await api.listBriefs()
+      if (list.length === 0) list = [await api.createBrief()]
+      setProjects(list)
+      setActiveId((current) => (list.some((p) => p.id === current) ? current : list[0].id))
+      setBriefsStatus('ready')
+    } catch (error) {
+      setBriefsStatus('error')
+      toast.error(errorMessage(error, 'Could not load your briefs'))
     }
-  }, [projects, userId])
+  }, [])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let cancelled = false
+    queueMicrotask(() => {
+      if (!cancelled) void loadBriefs()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isAuthenticated, loadBriefs])
 
   // /onboarding is where /auth/callback sends new users; move to / once onboarding is done.
   useEffect(() => {
@@ -142,19 +125,88 @@ export function App() {
 
   // Track window scroll to morph BriefReady -> brb in the floating pill navbar
   useEffect(() => {
-    const onScroll = () => {
-      setScrolled(window.scrollY > 36)
-    }
+    const onScroll = () => setScrolled(window.scrollY > 36)
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  // ---------------------------------------------------------------------------
+  // Saving edits (debounced per brief)
+  // ---------------------------------------------------------------------------
+
+  const pendingPatches = useRef(new Map<string, { patch: BriefPatch; timer: number }>())
+
+  const flushPatch = useCallback(async (id: string) => {
+    const entry = pendingPatches.current.get(id)
+    if (!entry) return
+    window.clearTimeout(entry.timer)
+    pendingPatches.current.delete(id)
+    try {
+      await api.updateBrief(id, entry.patch)
+    } catch (error) {
+      toast.error('Could not save your changes', { description: errorMessage(error, 'Please try again.') })
+    }
+  }, [])
+
+  const savePatch = useCallback(
+    (id: string, patch: BriefPatch, immediate = false) => {
+      const existing = pendingPatches.current.get(id)
+      if (existing) window.clearTimeout(existing.timer)
+      const merged = { ...(existing?.patch ?? {}), ...patch }
+      const timer = window.setTimeout(() => void flushPatch(id), immediate ? 0 : SAVE_DELAY_MS)
+      pendingPatches.current.set(id, { patch: merged, timer })
+    },
+    [flushPatch],
+  )
+
+  // Flush unsaved edits when the tab is hidden / closed.
+  useEffect(() => {
+    const pending = pendingPatches.current
+    const flushAll = () => {
+      for (const [id, entry] of pending) {
+        window.clearTimeout(entry.timer)
+        void fetch(`/api/briefs/${id}`, {
+          method: 'PATCH',
+          keepalive: true,
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(entry.patch),
+        })
+      }
+      pending.clear()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushAll()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', flushAll)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', flushAll)
+    }
+  }, [])
+
+  // ---------------------------------------------------------------------------
+  // Project helpers
+  // ---------------------------------------------------------------------------
+
   const activeProject = projects.find((p) => p.id === activeId) ?? projects[0]
 
-  const updateActiveProject = (updater: (prev: BriefProject) => BriefProject) => {
-    setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? updater(p) : p)))
+  const replaceProject = (next: BriefProject) => {
+    setProjects((prev) => [next, ...prev.filter((p) => p.id !== next.id)])
   }
+
+  const patchProject = (id: string, local: Partial<BriefProject>, remote: BriefPatch, immediate = false) => {
+    setProjects((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, ...local, updatedAt: new Date().toISOString() } : p)),
+    )
+    savePatch(id, remote, immediate)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Auth / profile
+  // ---------------------------------------------------------------------------
 
   const saveProfile = async (nextProfile: FreelancerProfile) => {
     const saved = await updateProfile(toProfilePatch(nextProfile))
@@ -172,18 +224,21 @@ export function App() {
       toast.success('Profile preferences updated')
       return true
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not save your profile')
+      toast.error(errorMessage(error, 'Could not save your profile'))
       return false
     }
   }
 
   const handleSignOut = async () => {
+    await Promise.all([...pendingPatches.current.keys()].map((id) => flushPatch(id)))
     try {
       await signOut()
     } finally {
       setUserId(null)
       setProfile(DEFAULT_PROFILE)
-      setProjects([createEmptyComposerProject()])
+      setProjects([])
+      setActiveId('')
+      setBriefsStatus('idle')
       setActiveRoute('workspace')
       setAuthStatus('signed-out')
       if (window.location.pathname !== '/') window.history.replaceState(null, '', '/')
@@ -191,179 +246,250 @@ export function App() {
     }
   }
 
-  const isAuthenticated = authStatus === 'signed-in' && profile.onboarded
+  // ---------------------------------------------------------------------------
+  // Brief actions
+  // ---------------------------------------------------------------------------
 
-  const handleNewBrief = () => {
-    const fresh = createEmptyComposerProject()
-    setProjects((prev) => [fresh, ...prev])
-    setActiveId(fresh.id)
+  const handleNewBrief = async () => {
     setActiveRoute('workspace')
     window.scrollTo({ top: 0, behavior: 'smooth' })
+    // Reuse an untouched draft instead of piling up empty ones.
+    const empty = projects.find(isEmptyDraft)
+    if (empty) {
+      setActiveId(empty.id)
+      return
+    }
+    try {
+      const fresh = await api.createBrief()
+      setProjects((prev) => [fresh, ...prev])
+      setActiveId(fresh.id)
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not create a new brief'))
+    }
   }
 
-  const handleAnalyzeBrief = (payload: {
-    title: string
-    clientName: string
-    rawText: string
-    attachments: BriefAttachment[]
-    guided: GuidedAnswers
-  }) => {
-    const result = analyzeClientRequest({
-      rawText: payload.rawText,
-      attachments: payload.attachments,
-      guided: payload.guided,
-      profile,
-      round: 0,
-    })
-
-    updateActiveProject((prev) => ({
-      ...prev,
+  const handleAnalyzeBrief = (payload: { title: string; clientName: string; rawText: string; guided: GuidedAnswers }) =>
+    api.analyzeBrief(activeProject.id, {
       title: payload.title,
       clientName: payload.clientName,
-      updatedAt: 'Just now',
-      stage: 'split-review',
-      iteration: 0,
       originalText: payload.rawText,
-      attachments: payload.attachments,
       guidedAnswers: payload.guided,
-      ...result,
-      followUps: [],
-    }))
-    setSplitPulseKey((k) => k + 1)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    })
+
+  const showEngineNotice = (project: BriefProject) => {
+    if (project.analysisEngine === 'rules') {
+      toast.warning('AI unavailable: used rule-based analysis', {
+        description: project.analysisMeta.fallbackReason ?? 'Results only use exact phrases found by rules.',
+      })
+    }
   }
 
-  const handleReanalyzeOriginal = (nextText: string) => {
-    const result = analyzeClientRequest({
-      rawText: nextText,
-      attachments: activeProject.attachments,
-      guided: activeProject.guidedAnswers,
-      profile,
-      round: activeProject.iteration,
-    })
-    updateActiveProject((prev) => ({
-      ...prev,
-      updatedAt: 'Edited just now',
-      originalText: nextText,
-      ...result,
-    }))
+  const handleAnalyzed = (project: BriefProject) => {
+    replaceProject(project)
+    setActiveId(project.id)
     setSplitPulseKey((k) => k + 1)
-    toast.success('Brief re-audited with updated client wording')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    showEngineNotice(project)
+  }
+
+  const handleReanalyzeOriginal = async (nextText: string) => {
+    const id = activeProject.id
+    await flushPatch(id)
+    const pending = toast.loading('Re-auditing the brief…')
+    try {
+      const project = await api.analyzeBrief(id, {
+        originalText: nextText,
+        guidedAnswers: activeProject.guidedAnswers,
+      })
+      toast.dismiss(pending)
+      replaceProject(project)
+      setSplitPulseKey((k) => k + 1)
+      toast.success('Brief re-audited with the updated wording')
+      showEngineNotice(project)
+    } catch (error) {
+      toast.dismiss(pending)
+      toast.error(errorMessage(error, 'Could not re-audit the brief'))
+    }
   }
 
   const handleToggleTodo = (todoId: string, done: boolean) => {
-    updateActiveProject((prev) => {
-      const target = prev.todoItems.find((t) => t.id === todoId)
-      const nextTodos = prev.todoItems.map((t) => (t.id === todoId ? { ...t, done } : t))
-      let nextFacts = prev.confirmedFacts
-
-      if (target && done && !prev.confirmedFacts.some((f) => f.id === `manual-${todoId}`)) {
-        nextFacts = [
-          ...prev.confirmedFacts,
-          {
-            id: `manual-${todoId}`,
-            category: target.category,
-            label: target.task,
-            detail: 'Marked resolved by freelancer.',
-            round: prev.iteration,
-          },
-        ]
-      } else if (!done) {
-        nextFacts = prev.confirmedFacts.filter((f) => f.id !== `manual-${todoId}`)
-      }
-
-      return {
-        ...prev,
-        todoItems: nextTodos,
-        confirmedFacts: nextFacts,
-      }
-    })
+    const prev = activeProject
+    const target = prev.todoItems.find((t) => t.id === todoId)
+    const nextTodos = prev.todoItems.map((t) => (t.id === todoId ? { ...t, done } : t))
+    let nextFacts = prev.confirmedFacts
+    if (target && done && !prev.confirmedFacts.some((f) => f.id === `manual-${todoId}`)) {
+      nextFacts = [
+        ...prev.confirmedFacts,
+        {
+          id: `manual-${todoId}`,
+          category: target.category,
+          label: target.task,
+          detail: 'Marked resolved by freelancer.',
+          round: prev.iteration,
+        },
+      ]
+    } else if (!done) {
+      nextFacts = prev.confirmedFacts.filter((f) => f.id !== `manual-${todoId}`)
+    }
+    patchProject(
+      prev.id,
+      { todoItems: nextTodos, confirmedFacts: nextFacts },
+      { todoItems: nextTodos, confirmedFacts: nextFacts },
+      true,
+    )
   }
 
-  const handleSubmitFollowUp = (replyText: string) => {
-    if (activeProject.iteration >= 2) return
-    const nextRound = (activeProject.iteration + 1) as 1 | 2
-    const combinedText = `${activeProject.originalText}\n\n[Follow-up Round ${nextRound}]: ${replyText}`
-
-    const reanalyzed = analyzeClientRequest({
-      rawText: combinedText,
-      attachments: activeProject.attachments,
-      guided: activeProject.guidedAnswers,
-      profile,
-      round: nextRound,
-    })
-
-    const resolvedDelta = Math.max(
-      1,
-      activeProject.todoItems.filter((t) => !t.done).length -
-        reanalyzed.todoItems.filter((t) => !t.done).length,
-    )
-
-    updateActiveProject((prev) => ({
-      ...prev,
-      updatedAt: `Round ${nextRound}/2 updated`,
-      iteration: nextRound,
-      originalText: combinedText,
-      ...reanalyzed,
-      followUps: [
-        ...prev.followUps,
-        {
-          round: nextRound,
-          clientReply: replyText,
-          timestamp: 'Just now',
-          resolvedCount: resolvedDelta,
-          summaryNote: `Updated brief context with Round ${nextRound} client details.`,
-        },
-      ],
-    }))
-
+  const handleSubmitFollowUp = async (body: { replyText: string } | { submissionId: string }) => {
+    const id = activeProject.id
+    await flushPatch(id)
+    const project = await api.submitFollowUp(id, body)
+    replaceProject(project)
     setSplitPulseKey((k) => k + 1)
-    toast.success(`Follow-up Round ${nextRound}/2 applied`, {
-      description: 'Brief context, trackers, and remaining questions updated.',
+    toast.success(`Follow-up round ${project.iteration}/2 applied`, {
+      description: project.followUps.at(-1)?.summaryNote || 'Brief context, trackers and questions updated.',
     })
+    showEngineNotice(project)
+    return project
   }
 
   const handleRenameProject = (id: string, nextTitle: string) => {
-    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, title: nextTitle } : p)))
+    const title = nextTitle.trim()
+    if (!title) return
+    patchProject(id, { title }, { title }, true)
     toast.success('Brief renamed')
   }
 
-  const handleDuplicateProject = (id: string) => {
-    const src = projects.find((p) => p.id === id)
-    if (!src) return
-    const copy: BriefProject = {
-      ...src,
-      id: `proj-${Date.now()}`,
-      title: `${src.title} (Copy)`,
-      updatedAt: 'Duplicated just now',
+  const handleDuplicateProject = async (id: string) => {
+    await flushPatch(id)
+    try {
+      const copy = await api.createBrief({ duplicateOf: id })
+      setProjects((prev) => [copy, ...prev])
+      setActiveId(copy.id)
+      toast.success('Brief duplicated')
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not duplicate the brief'))
     }
-    setProjects((prev) => [copy, ...prev])
-    setActiveId(copy.id)
-    toast.success('Brief duplicated')
   }
 
-  const handleDeleteProject = (id: string) => {
-    if (projects.length <= 1) return
-    setProjects((prev) => {
-      const next = prev.filter((p) => p.id !== id)
-      if (id === activeId && next[0]) setActiveId(next[0].id)
-      return next
-    })
+  const handleDeleteProject = async (id: string) => {
+    const pendingEntry = pendingPatches.current.get(id)
+    if (pendingEntry) {
+      window.clearTimeout(pendingEntry.timer)
+      pendingPatches.current.delete(id)
+    }
+    try {
+      await api.deleteBrief(id)
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not delete the brief'))
+      return
+    }
+    const remaining = projects.filter((p) => p.id !== id)
+    if (remaining.length === 0) {
+      try {
+        const fresh = await api.createBrief()
+        setProjects([fresh])
+        setActiveId(fresh.id)
+      } catch {
+        setProjects([])
+      }
+    } else {
+      setProjects(remaining)
+      if (id === activeId) setActiveId(remaining[0].id)
+    }
     toast.info('Brief deleted')
+  }
+
+  const handleUploadFiles = async (files: File[]) => {
+    if (!userId) return
+    const id = activeProject.id
+    const uploaded: BriefAttachment[] = []
+    for (const file of files) {
+      try {
+        uploaded.push(await api.uploadAttachment(userId, id, file))
+      } catch (error) {
+        toast.error(errorMessage(error, `Could not upload ${file.name}`))
+      }
+    }
+    if (!uploaded.length) return
+    setProjects((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, attachments: [...p.attachments, ...uploaded] } : p)),
+    )
+    const unreadable = uploaded.filter((a) => a.extractStatus === 'failed' || a.extractStatus === 'unsupported')
+    toast.success(`Attached ${uploaded.length} file${uploaded.length > 1 ? 's' : ''}`, {
+      description: unreadable.length
+        ? `Text could not be read from: ${unreadable.map((a) => a.name).join(', ')}`
+        : uploaded.map((a) => a.name).join(', '),
+    })
+  }
+
+  const handleRemoveAttachment = async (attachmentId: string) => {
+    const id = activeProject.id
+    try {
+      await api.deleteAttachment(id, attachmentId)
+      setProjects((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, attachments: p.attachments.filter((a) => a.id !== attachmentId) } : p)),
+      )
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not remove the file'))
+    }
+  }
+
+  const handleDismissSubmission = async (submissionId: string) => {
+    const id = activeProject.id
+    try {
+      await api.dismissSubmission(id, submissionId)
+      setProjects((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, submissions: p.submissions.filter((s) => s.id !== submissionId) } : p)),
+      )
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not dismiss these answers'))
+    }
+  }
+
+  const handleRefreshActive = async () => {
+    if (!activeProject) return
+    try {
+      const fresh = await api.getBrief(activeProject.id)
+      setProjects((prev) => prev.map((p) => (p.id === fresh.id ? fresh : p)))
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not refresh the brief'))
+    }
   }
 
   const handleNavigate = (route: NavRoute) => {
     if (route === 'form-preview') {
-      if (activeProject.stage === 'composer') {
-        toast.info('Analyze a brief first to preview its tailored client form')
+      if (!activeProject || activeProject.stage === 'composer') {
+        toast.info('Analyze a brief first to get its client form')
         return
       }
       setFormPreviewOpen(true)
+      void handleRefreshActive()
       return
     }
     setActiveRoute(route)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
+
+  const centerNote = (text: string, action?: { label: string; onClick: () => void }) => (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-3" aria-busy={!action}>
+      <span className="font-mono text-xs text-neutral-400">{text}</span>
+      {action && (
+        <button
+          type="button"
+          onClick={action.onClick}
+          className="cursor-pointer rounded-full border border-black/[0.08] bg-white px-4 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
+        >
+          {action.label}
+        </button>
+      )}
+    </div>
+  )
+
+  const workspaceReady = Boolean(isAuthenticated && briefsStatus === 'ready' && activeProject)
 
   return (
     <div className="min-h-dvh bg-white text-neutral-950">
@@ -376,18 +502,16 @@ export function App() {
         activeRoute={activeRoute}
         sidebarOpen={sidebarOpen}
         profile={profile}
-        activeProjectTitle={isAuthenticated ? activeProject?.title : undefined}
-        activeIteration={isAuthenticated ? activeProject?.iteration : undefined}
+        activeProjectTitle={workspaceReady ? activeProject.title : undefined}
+        activeIteration={workspaceReady ? activeProject.iteration : undefined}
         onNavigate={handleNavigate}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
-        onNewBrief={handleNewBrief}
+        onNewBrief={() => void handleNewBrief()}
         onSignOut={() => void handleSignOut()}
       />
 
       {authStatus === 'loading' ? (
-        <div className="flex min-h-dvh items-center justify-center" aria-busy="true">
-          <span className="font-mono text-xs text-neutral-400">Checking your session…</span>
-        </div>
+        centerNote('Checking your session…')
       ) : !isAuthenticated ? (
         <AuthOnboarding
           key={`${authStatus}-${userId ?? 'anon'}`}
@@ -400,11 +524,11 @@ export function App() {
           onSignOut={() => void handleSignOut()}
         />
       ) : activeRoute === 'profile' ? (
-        <ProfileView
-          profile={profile}
-          onSave={handleSaveProfile}
-          onBack={() => setActiveRoute('workspace')}
-        />
+        <ProfileView profile={profile} onSave={handleSaveProfile} onBack={() => setActiveRoute('workspace')} />
+      ) : briefsStatus === 'error' ? (
+        centerNote('Your briefs could not be loaded.', { label: 'Try again', onClick: () => void loadBriefs() })
+      ) : !workspaceReady ? (
+        centerNote('Loading your briefs…')
       ) : activeRoute === 'history' ? (
         <HistoryGalleryView
           projects={projects}
@@ -414,8 +538,8 @@ export function App() {
             setActiveRoute('workspace')
             setSplitPulseKey((k) => k + 1)
           }}
-          onNewBrief={handleNewBrief}
-          onDeleteProject={handleDeleteProject}
+          onNewBrief={() => void handleNewBrief()}
+          onDeleteProject={(id) => void handleDeleteProject(id)}
         />
       ) : (
         <div className="flex min-h-dvh w-full">
@@ -425,6 +549,7 @@ export function App() {
             projects={projects}
             activeId={activeProject.id}
             onSelectProject={(id) => {
+              void flushPatch(activeProject.id)
               setActiveId(id)
               setSplitPulseKey((k) => k + 1)
               if (window.innerWidth < 1024) setSidebarOpen(false)
@@ -432,12 +557,12 @@ export function App() {
             }}
             onNewBrief={() => {
               if (window.innerWidth < 1024) setSidebarOpen(false)
-              handleNewBrief()
+              void handleNewBrief()
             }}
             onCloseMobile={() => setSidebarOpen(false)}
             onRenameProject={handleRenameProject}
-            onDuplicateProject={handleDuplicateProject}
-            onDeleteProject={handleDeleteProject}
+            onDuplicateProject={(id) => void handleDuplicateProject(id)}
+            onDeleteProject={(id) => void handleDeleteProject(id)}
           />
 
           {/* Main Workspace Canvas */}
@@ -446,16 +571,15 @@ export function App() {
               <BriefComposer
                 key={activeProject.id}
                 profile={profile}
-                initialTitle={
-                  activeProject.title === 'New Client Brief' ? '' : activeProject.title
-                }
-                initialClientName={
-                  activeProject.clientName === 'Pending Client' ? '' : activeProject.clientName
-                }
+                initialTitle={activeProject.title === 'New Client Brief' ? '' : activeProject.title}
+                initialClientName={activeProject.clientName}
                 initialText={activeProject.originalText}
-                initialAttachments={activeProject.attachments}
+                attachments={activeProject.attachments}
                 initialGuided={activeProject.guidedAnswers}
+                onUploadFiles={handleUploadFiles}
+                onRemoveAttachment={(attachmentId) => void handleRemoveAttachment(attachmentId)}
                 onAnalyze={handleAnalyzeBrief}
+                onAnalyzed={handleAnalyzed}
               />
             ) : (
               <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-7 px-4 pt-24 pb-20 sm:px-8">
@@ -469,25 +593,21 @@ export function App() {
                   key={`${activeProject.id}-${splitPulseKey}`}
                   project={activeProject}
                   splitPulseKey={splitPulseKey}
-                  onReanalyzeText={handleReanalyzeOriginal}
+                  onReanalyzeText={(text) => void handleReanalyzeOriginal(text)}
                   onReplaySplit={() => setSplitPulseKey((k) => k + 1)}
                 />
 
                 <EditableDraftSection
                   project={activeProject}
-                  onUpdateDraft={(patch) =>
-                    updateActiveProject((prev) => ({
-                      ...prev,
-                      ...patch,
-                    }))
-                  }
-                  onOpenFormPreview={() => setFormPreviewOpen(true)}
+                  onUpdateDraft={(patch) => patchProject(activeProject.id, patch, patch)}
+                  onOpenFormPreview={() => handleNavigate('form-preview')}
                 />
 
                 <ProjectTrackersSection
                   project={activeProject}
                   onToggleTodo={handleToggleTodo}
-                  onSubmitFollowUp={handleSubmitFollowUp}
+                  onSubmitFollowUp={(replyText) => handleSubmitFollowUp({ replyText })}
+                  onOpenFormPreview={() => handleNavigate('form-preview')}
                 />
               </div>
             )}
@@ -495,12 +615,15 @@ export function App() {
         </div>
       )}
 
-      {isAuthenticated && activeProject && (
+      {workspaceReady && activeProject.stage === 'split-review' && (
         <ClientFormPreviewDialog
           open={formPreviewOpen}
           onOpenChange={setFormPreviewOpen}
           project={activeProject}
-          onApplyClientFormAnswers={handleSubmitFollowUp}
+          onSetFormOpen={(open) => patchProject(activeProject.id, { formOpen: open }, { formOpen: open }, true)}
+          onApplySubmission={(submissionId) => handleSubmitFollowUp({ submissionId })}
+          onDismissSubmission={(submissionId) => void handleDismissSubmission(submissionId)}
+          onRefresh={() => void handleRefreshActive()}
         />
       )}
     </div>

@@ -1,8 +1,9 @@
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Copy01Icon, Link02Icon } from '@hugeicons/core-free-icons'
+import { Copy01Icon, Link02Icon, RefreshIcon, ViewIcon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 
 import { GlassButton } from '@/components/liquid-glass'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import {
   GlassDialog,
   GlassDialogClose,
@@ -12,102 +13,194 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { shareUrlFor } from '@/lib/briefsApi'
+import { formatWhen } from '@/lib/format'
 import type { BriefProject } from '@/types/brief'
 
 interface ClientFormPreviewDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   project: BriefProject
-  onApplyClientFormAnswers: (compiledReply: string) => void
+  onSetFormOpen: (open: boolean) => void
+  /** Apply a client's form answers as the next follow-up round; rejects on failure. */
+  onApplySubmission: (submissionId: string) => Promise<unknown>
+  onDismissSubmission: (submissionId: string) => void
+  onRefresh: () => void
 }
 
 export function ClientFormPreviewDialog({
   open,
   onOpenChange,
   project,
-  onApplyClientFormAnswers,
+  onSetFormOpen,
+  onApplySubmission,
+  onDismissSubmission,
+  onRefresh,
 }: ClientFormPreviewDialogProps) {
+  const [applyingId, setApplyingId] = useState<string | null>(null)
   const includedQuestions = project.questions.filter((q) => q.included)
-  const [answers, setAnswers] = useState<Record<string, string>>({})
-
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) setAnswers({})
-    onOpenChange(nextOpen)
-  }
+  const shareUrl = shareUrlFor(project.shareToken)
+  const pending = project.submissions.filter((s) => s.appliedRound === null)
+  const applied = project.submissions.filter((s) => s.appliedRound !== null)
+  const maxReached = project.iteration >= 2
+  const acceptingAnswers = project.formOpen && !maxReached
 
   const handleCopyUrl = async () => {
     try {
-      await navigator.clipboard.writeText(project.shareUrl)
+      await navigator.clipboard.writeText(shareUrl)
+      toast.success('Client form link copied', { description: 'Send it to your client to collect the missing details.' })
     } catch {
-      // ignore
+      toast.info('Copy the link manually', { description: shareUrl })
     }
-    toast.info('Shareable form link copied (future live route)')
   }
 
-  const handleSimulateSubmit = () => {
-    const filled = includedQuestions
-      .map((q) => answers[q.id]?.trim())
-      .filter(Boolean)
-    if (filled.length === 0) {
-      toast.warning('Fill at least one answer to simulate client form submission')
-      return
+  const handleApply = async (submissionId: string) => {
+    setApplyingId(submissionId)
+    try {
+      await onApplySubmission(submissionId)
+    } catch (error) {
+      toast.error('Could not apply the answers', {
+        description: error instanceof Error ? error.message : 'Please try again.',
+      })
+    } finally {
+      setApplyingId(null)
     }
-    onApplyClientFormAnswers(filled.join(' '))
-    setAnswers({})
-    onOpenChange(false)
   }
 
   return (
-    <GlassDialog open={open} onOpenChange={handleOpenChange}>
-      <GlassDialogContent className="w-[min(36rem,calc(100%-2rem))]">
+    <GlassDialog open={open} onOpenChange={onOpenChange}>
+      <GlassDialogContent className="w-[min(38rem,calc(100%-2rem))]">
         <GlassDialogTitle>Client Form · {project.title}</GlassDialogTitle>
         <GlassDialogDescription>
-          Tailored questionnaire generated for {project.clientName}. Clients only see the open gaps for this project.
+          A form tailored to {project.clientName || 'your client'} with only the open questions for this brief. No
+          sign-in needed: anyone with the link can answer.
         </GlassDialogDescription>
 
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-black/[0.07] bg-black/[0.03] px-3.5 py-2">
-          <div className="flex min-w-0 items-center gap-2 text-xs text-neutral-600">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/[0.07] bg-black/[0.03] px-3.5 py-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-neutral-600">
             <HugeiconsIcon icon={Link02Icon} className="size-3.5 shrink-0" />
-            <span className="truncate font-mono">{project.shareUrl}</span>
+            <span className="truncate font-mono">{shareUrl}</span>
           </div>
-          <GlassButton
-            size="sm"
-            icon={<HugeiconsIcon icon={Copy01Icon} />}
-            iconPosition="start"
-            onClick={() => void handleCopyUrl()}
-          >
-            Copy
-          </GlassButton>
+          <div className="flex items-center gap-1.5">
+            <GlassButton
+              size="sm"
+              icon={<HugeiconsIcon icon={Copy01Icon} />}
+              iconPosition="start"
+              onClick={() => void handleCopyUrl()}
+            >
+              Copy
+            </GlassButton>
+            <GlassButton
+              size="sm"
+              icon={<HugeiconsIcon icon={ViewIcon} />}
+              iconPosition="start"
+              onClick={() => window.open(shareUrl, '_blank', 'noopener,noreferrer')}
+            >
+              Open
+            </GlassButton>
+          </div>
         </div>
 
-        <div className="panel-scroll max-h-[46vh] space-y-3 overflow-y-auto pr-1 text-left">
-          {includedQuestions.map((q, idx) => (
-            <div key={q.id} className="rounded-2xl border border-black/[0.07] bg-white/80 p-3.5">
-              <label
-                htmlFor={`client-form-${q.id}`}
-                className="block text-xs font-semibold text-neutral-900"
+        <div className="flex flex-wrap items-center justify-between gap-2 text-left">
+          <Checkbox
+            size="sm"
+            label="Accept answers through this link"
+            checked={project.formOpen}
+            disabled={maxReached}
+            onChange={onSetFormOpen}
+          />
+          <span className="font-mono text-[11px] text-neutral-500">
+            {maxReached ? 'Closed: 2 follow-up rounds used' : acceptingAnswers ? 'Open' : 'Closed'}
+          </span>
+        </div>
+
+        <div className="panel-scroll max-h-[46vh] space-y-4 overflow-y-auto pr-1 text-left">
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="font-mono text-[11px] font-medium text-neutral-500 uppercase">
+                Client answers ({pending.length} waiting)
+              </p>
+              <button
+                type="button"
+                onClick={onRefresh}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-neutral-500 hover:bg-black/[0.04] hover:text-neutral-900"
               >
-                {idx + 1}. {q.question}
-              </label>
-              <input
-                id={`client-form-${q.id}`}
-                type="text"
-                value={answers[q.id] ?? ''}
-                onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                placeholder="Client types their answer here..."
-                className="mt-2 h-10 w-full rounded-xl border border-black/[0.07] bg-neutral-50 px-3 text-xs text-neutral-900 outline-none focus:ring-2 focus:ring-[#3291FF]"
-              />
+                <HugeiconsIcon icon={RefreshIcon} className="size-3" />
+                Refresh
+              </button>
             </div>
-          ))}
+
+            {pending.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-black/[0.08] px-3.5 py-3 text-xs text-neutral-500">
+                No answers yet. When your client submits the form, their answers show up here for you to review and
+                apply as the next follow-up round.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {pending.map((s) => (
+                  <div key={s.id} className="rounded-2xl border border-sky-500/20 bg-sky-50/40 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-neutral-500">
+                      <span>{s.submitterName || 'Client'}</span>
+                      <span>{formatWhen(s.createdAt)}</span>
+                    </div>
+                    <dl className="mt-2 space-y-2">
+                      {s.answers.map((a) => (
+                        <div key={a.questionId + a.question}>
+                          <dt className="text-xs font-semibold text-neutral-900">{a.question}</dt>
+                          <dd className="mt-0.5 text-sm whitespace-pre-wrap text-neutral-700">{a.answer}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <div className="mt-3 flex flex-wrap justify-end gap-2">
+                      <GlassButton size="sm" onClick={() => onDismissSubmission(s.id)} disabled={applyingId !== null}>
+                        Dismiss
+                      </GlassButton>
+                      {!maxReached && (
+                        <GlassButton
+                          size="sm"
+                          material="tinted"
+                          className="bg-neutral-950 text-white"
+                          disabled={applyingId !== null}
+                          onClick={() => void handleApply(s.id)}
+                        >
+                          {applyingId === s.id ? 'Applying…' : `Apply as round ${project.iteration + 1}/2`}
+                        </GlassButton>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {applied.length > 0 && (
+              <p className="mt-2 font-mono text-[11px] text-neutral-400">
+                {applied.length} earlier submission{applied.length > 1 ? 's' : ''} already applied
+              </p>
+            )}
+          </section>
+
+          <section>
+            <p className="mb-2 font-mono text-[11px] font-medium text-neutral-500 uppercase">
+              Questions your client sees ({includedQuestions.length})
+            </p>
+            {includedQuestions.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-black/[0.08] px-3.5 py-3 text-xs text-neutral-500">
+                No questions are selected. Tick questions in the draft section to include them in the form.
+              </p>
+            ) : (
+              <ol className="space-y-2">
+                {includedQuestions.map((q, idx) => (
+                  <li key={q.id} className="rounded-2xl border border-black/[0.07] bg-white/80 px-3.5 py-2.5 text-xs text-neutral-800">
+                    {idx + 1}. {q.question}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
         </div>
 
         <GlassDialogFooter>
           <GlassDialogClose>Close</GlassDialogClose>
-          {project.iteration < 2 && (
-            <GlassDialogClose variant="solid" onClick={handleSimulateSubmit}>
-              Submit as Round {project.iteration + 1} Reply
-            </GlassDialogClose>
-          )}
         </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>

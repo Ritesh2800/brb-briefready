@@ -23,6 +23,7 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { shareUrlFor } from '@/lib/briefsApi'
 import type { BriefProject, DraftQuestion } from '@/types/brief'
 
 interface EditableDraftSectionProps {
@@ -81,7 +82,8 @@ export function EditableDraftSection({
     try {
       await navigator.clipboard.writeText(payload)
     } catch {
-      // Clipboard fallback in non-HTTPS test runners
+      toast.error('Clipboard is not available', { description: 'Select the text in the preview and copy it manually.' })
+      return
     }
     setCopiedMsg(true)
     window.setTimeout(() => setCopiedMsg(false), 2000)
@@ -91,15 +93,19 @@ export function EditableDraftSection({
   }
 
   const handleCopyLink = async () => {
+    const url = shareUrlFor(project.shareToken)
     try {
-      await navigator.clipboard.writeText(project.shareUrl)
+      await navigator.clipboard.writeText(url)
     } catch {
-      // Fallback
+      toast.info('Copy the form link manually', { description: url })
+      return
     }
     setCopiedLink(true)
     window.setTimeout(() => setCopiedLink(false), 2000)
-    toast.info('Form link copied (preview mode)', {
-      description: 'Live shareable link backend will be wired in the next milestone.',
+    toast.success('Client form link copied', {
+      description: project.formOpen
+        ? 'Your client can answer the open questions without signing in.'
+        : 'Note: the form is closed. Reopen it from Client Form to accept answers.',
     })
   }
 
@@ -348,7 +354,7 @@ export function EditableDraftSection({
             iconPosition="start"
             onClick={() => void handleCopyLink()}
           >
-            {copiedLink ? 'Link Copied' : 'Copy Link'}
+            {copiedLink ? 'Link Copied' : 'Copy Form Link'}
           </GlassButton>
         </div>
 
@@ -358,7 +364,7 @@ export function EditableDraftSection({
           iconPosition="start"
           onClick={onOpenFormPreview}
         >
-          Preview Client Form
+          Client Form & Answers
         </GlassButton>
       </div>
 

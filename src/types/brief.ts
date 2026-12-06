@@ -22,17 +22,26 @@ export interface FreelancerProfile {
 
 export type BriefItemStatus = 'confirmed' | 'unclear' | 'missing'
 
-export type TrackerCategory =
-  | 'Goals & Audience'
-  | 'Deliverables & Scope'
-  | 'Timeline & Dates'
-  | 'Constraints & Assets'
+export const TRACKER_CATEGORIES = [
+  'Goals & Audience',
+  'Deliverables & Scope',
+  'Timeline & Dates',
+  'Constraints & Assets',
+] as const
+
+export type TrackerCategory = (typeof TRACKER_CATEGORIES)[number]
+
+export type AttachmentExtractStatus = 'ok' | 'empty' | 'unsupported' | 'failed' | 'skipped'
 
 export interface BriefAttachment {
   id: string
   name: string
   sizeLabel: string
+  sizeBytes: number
+  mimeType: string
   kind: 'document' | 'image' | 'brief'
+  /** Whether text could be read from the file for analysis. */
+  extractStatus: AttachmentExtractStatus
 }
 
 export interface GuidedAnswers {
@@ -94,16 +103,45 @@ export interface DraftQuestion {
 
 export interface FollowUpEntry {
   round: 1 | 2
+  source: 'freelancer' | 'client_form'
   clientReply: string
+  /** ISO timestamp */
   timestamp: string
   resolvedCount: number
   summaryNote: string
+}
+
+export interface FormSubmissionAnswer {
+  questionId: string
+  question: string
+  answer: string
+}
+
+/** Answers a client sent through the public form link. */
+export interface FormSubmission {
+  id: string
+  submitterName: string
+  answers: FormSubmissionAnswer[]
+  appliedRound: 1 | 2 | null
+  /** ISO timestamp */
+  createdAt: string
+}
+
+export interface AnalysisMeta {
+  /** Model id used, when the AI step ran. */
+  model?: string
+  /** Why the analysis fell back to rules only, if it did. */
+  fallbackReason?: string
+  /** Quotes returned by the model that could not be found in the source text (dropped). */
+  droppedQuotes?: number
 }
 
 export interface BriefProject {
   id: string
   title: string
   clientName: string
+  /** ISO timestamps */
+  createdAt: string
   updatedAt: string
   stage: 'composer' | 'split-review'
   iteration: 0 | 1 | 2
@@ -118,5 +156,17 @@ export interface BriefProject {
   draftClosing: string
   questions: DraftQuestion[]
   followUps: FollowUpEntry[]
-  shareUrl: string
+  submissions: FormSubmission[]
+  /** Public client form token: the form lives at /f/<shareToken>. */
+  shareToken: string
+  formOpen: boolean
+  analysisEngine: 'ai' | 'rules' | null
+  analysisMeta: AnalysisMeta
+}
+
+export const DEFAULT_GUIDED_ANSWERS: GuidedAnswers = {
+  pricingModel: 'Fixed scope',
+  contentOwner: 'To be decided',
+  revisionRounds: '2 rounds',
+  extraNotes: '',
 }
