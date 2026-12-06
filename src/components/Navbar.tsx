@@ -1,16 +1,22 @@
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Add01Icon, ArrowRight02Icon, SidebarLeftIcon } from '@hugeicons/core-free-icons'
+import {
+  Add01Icon,
+  ArrowRight02Icon,
+  Moon02Icon,
+  SidebarLeftIcon,
+  Sun03Icon,
+} from '@hugeicons/core-free-icons'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 
+import { ClarifiBrand } from '@/components/ClarifiLogo'
 import {
   followGlass,
-  GLASS_REVEAL,
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
-  GlassReveal,
 } from '@/components/liquid-glass'
+import { sweepToggleTheme, type ThemeMode } from '@/lib/themeSweep'
 import type { FreelancerProfile } from '@/types/brief'
 
 export type NavRoute = 'workspace' | 'history' | 'form-preview' | 'profile'
@@ -18,11 +24,13 @@ export type NavRoute = 'workspace' | 'history' | 'form-preview' | 'profile'
 interface NavbarProps {
   isAuthenticated: boolean
   scrolled: boolean
+  theme: ThemeMode
   activeRoute: NavRoute
   sidebarOpen: boolean
   profile: FreelancerProfile
   activeProjectTitle?: string
   activeIteration?: number
+  onChangeTheme: (next: ThemeMode) => void
   onNavigate: (route: NavRoute) => void
   onToggleSidebar: () => void
   onNewBrief: () => void
@@ -30,7 +38,7 @@ interface NavbarProps {
 }
 
 const MENU_ITEMS: { id: NavRoute; num: string; label: string; hint: string }[] = [
-  { id: 'workspace', num: '01', label: 'Brief Workspace', hint: 'Intake, split audit & editable draft' },
+  { id: 'workspace', num: '01', label: 'Brief Workspace', hint: 'Intake, board audit & editable draft' },
   { id: 'history', num: '02', label: 'Project History', hint: 'Reopen saved client conversations' },
   { id: 'form-preview', num: '03', label: 'Client Form Preview', hint: 'Inspect the tailored shareable form' },
   { id: 'profile', num: '04', label: 'Freelancer Profile', hint: 'Your services, client focus & tone' },
@@ -39,31 +47,46 @@ const MENU_ITEMS: { id: NavRoute; num: string; label: string; hint: string }[] =
 export function Navbar({
   isAuthenticated,
   scrolled,
+  theme,
   activeRoute,
   sidebarOpen,
   profile,
   activeProjectTitle,
   activeIteration,
+  onChangeTheme,
   onNavigate,
   onToggleSidebar,
   onNewBrief,
   onSignOut,
 }: NavbarProps) {
+  // Play a cheerful expression whenever scrolling toggles into or out of the hexagon state
   const [menuOpen, setMenuOpen] = useState(false)
+  const [hexExprTick, setHexExprTick] = useState(0)
+  const [prevScrolled, setPrevScrolled] = useState(scrolled)
+  if (prevScrolled !== scrolled) {
+    setPrevScrolled(scrolled)
+    setHexExprTick((k) => k + 1)
+  }
+  const [compactNav, setCompactNav] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false,
+  )
   const navClusterRef = useRef<HTMLDivElement>(null)
-  const prevScrolled = useRef(scrolled)
 
-  // Inform the WebGL2 glass engine whenever scroll morphs the brand pill width
   useEffect(() => {
-    if (prevScrolled.current !== scrolled) {
-      prevScrolled.current = scrolled
-      if (navClusterRef.current) {
-        followGlass(navClusterRef.current)
-      }
-    }
-  }, [scrolled])
+    const mq = window.matchMedia('(max-width: 639px)')
+    const sync = () => setCompactNav(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
 
-  // Close drawer on Escape
+  // Keep WebGL2 glass pills refracting smoothly as elements resize or shift
+  useEffect(() => {
+    if (navClusterRef.current) {
+      followGlass(navClusterRef.current)
+    }
+  }, [isAuthenticated, scrolled])
+
   useEffect(() => {
     if (!menuOpen) return
     const onKey = (e: KeyboardEvent) => {
@@ -78,53 +101,41 @@ export function Navbar({
     onNavigate(route)
   }
 
+  const navTint = theme === 'dark' ? 0.5 : 0.42
+
   return (
     <>
       <header
         role="banner"
-        className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-center justify-center px-4 pt-3"
+        className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-center px-2 pt-2.5 sm:px-4 sm:pt-3"
       >
         <div
           ref={navClusterRef}
-          className="pointer-events-auto flex items-center justify-center gap-2.5"
+          className="pointer-events-auto flex max-w-full items-center justify-center gap-2.5 sm:gap-3.5"
         >
-          {/* Left Pill: BriefReady -> brb scroll morph using GlassReveal + followGlass */}
-          <GlassButtonGroup
-            aria-label="Brand"
-            size="md"
-            material="tinted"
-            className="bg-white/95 text-neutral-950"
-          >
-            <GlassButtonGroupItem
-              aria-label="BriefReady Home"
-              onClick={() => handleSelectRoute('workspace')}
-              className={`transition-[padding] ${GLASS_REVEAL} px-3.5`}
-            >
-              <span className="inline-flex items-center gap-2 font-semibold tracking-[-0.02em]">
-                <span
-                  aria-hidden
-                  className="inline-grid size-5 shrink-0 place-items-center rounded-full bg-neutral-950 text-[10px] font-bold text-white"
-                >
-                  b
-                </span>
-                <GlassReveal word="BriefReady" shown={!scrolled}>
-                  <span className="font-mono text-[13px] font-semibold tracking-tight">brb</span>
-                </GlassReveal>
-              </span>
-            </GlassButtonGroupItem>
-          </GlassButtonGroup>
+          {/* Pill-free Clarifi logo: full enlarged wordmark at top -> bouncy expressive Hexagon on scroll */}
+          <ClarifiBrand
+            scrolled={scrolled}
+            expressionKey={hexExprTick}
+            onClick={() => {
+              setHexExprTick((k) => k + 1)
+              if (scrolled) window.scrollTo({ top: 0, behavior: 'smooth' })
+              handleSelectRoute('workspace')
+            }}
+          />
 
-          {/* Right Action Pill Group (>= 8px apart so glass lenses stay distinct) */}
+          {/* Right Action Pill Group: true see-through clear Liquid Glass */}
           <GlassButtonGroup
             aria-label="Navigation controls"
             size="md"
-            material="tinted"
-            className="bg-white/95 text-neutral-950"
+            material="clear"
+            tint={navTint}
+            className="text-neutral-950 dark:text-neutral-100"
           >
             {isAuthenticated && (
               <>
                 <GlassButtonGroupItem
-                  reveal={sidebarOpen ? 'Hide list' : 'History'}
+                  reveal={compactNav ? undefined : sidebarOpen ? 'Hide list' : 'History'}
                   aria-label="Toggle chat history sidebar"
                   aria-pressed={sidebarOpen}
                   onClick={onToggleSidebar}
@@ -133,7 +144,7 @@ export function Navbar({
                 </GlassButtonGroupItem>
 
                 <GlassButtonGroupItem
-                  reveal="New brief"
+                  reveal={compactNav ? undefined : 'New brief'}
                   aria-label="Start new brief"
                   onClick={() => {
                     setMenuOpen(false)
@@ -147,7 +158,7 @@ export function Navbar({
               </>
             )}
 
-            {/* Adam Perlis-style 2-line hamburger pill (56x40) morphing into X */}
+            {/* Adam Perlis-style 2-line hamburger pill morphing into X */}
             <GlassButtonGroupItem
               aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={menuOpen}
@@ -156,17 +167,36 @@ export function Navbar({
             >
               <span aria-hidden className="relative flex size-5 flex-col items-center justify-center">
                 <span
-                  className={`block h-[1.5px] w-4 rounded-full bg-neutral-900 transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${
+                  className={`block h-[1.5px] w-4 rounded-full bg-current transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${
                     menuOpen ? 'translate-y-[0.75px] rotate-45' : '-translate-y-[2.75px]'
                   }`}
                 />
                 <span
-                  className={`block h-[1.5px] w-4 rounded-full bg-neutral-900 transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${
+                  className={`block h-[1.5px] w-4 rounded-full bg-current transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${
                     menuOpen ? '-translate-y-[0.75px] -rotate-45' : 'translate-y-[2.75px]'
                   }`}
                 />
               </span>
             </GlassButtonGroupItem>
+
+            {isAuthenticated && (
+              <>
+                <GlassButtonGroupSeparator />
+
+                {/* Dark Mode Toggle hidden on Login/Signup page; shown inside workspace */}
+                <GlassButtonGroupItem
+                  aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  aria-pressed={theme === 'dark'}
+                  onClick={(e) => {
+                    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark'
+                    sweepToggleTheme(next, e.currentTarget, onChangeTheme)
+                  }}
+                  className="px-0"
+                >
+                  <HugeiconsIcon icon={theme === 'dark' ? Sun03Icon : Moon02Icon} />
+                </GlassButtonGroupItem>
+              </>
+            )}
           </GlassButtonGroup>
         </div>
       </header>
@@ -180,7 +210,7 @@ export function Navbar({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="fixed inset-0 z-40 bg-neutral-950/12 backdrop-blur-[3px]"
+            className="fixed inset-0 z-[35] bg-neutral-950/15 backdrop-blur-[3px] dark:bg-black/45"
             onClick={() => setMenuOpen(false)}
           >
             <motion.nav
@@ -191,17 +221,17 @@ export function Navbar({
               transition={{ type: 'spring', bounce: 0, duration: 0.36 }}
               style={{ transformOrigin: 'top center' }}
               onClick={(e) => e.stopPropagation()}
-              className="fixed inset-3 z-40 flex flex-col justify-between overflow-y-auto rounded-[28px] bg-white px-6 pt-24 pb-8 shadow-[0_30px_80px_-24px_rgba(0,0,0,0.28)] ring-1 ring-black/[0.06] sm:inset-5 sm:px-12"
+              className="fixed inset-3 z-[35] flex flex-col justify-between overflow-y-auto rounded-[28px] bg-white px-6 pt-24 pb-8 text-neutral-950 shadow-[0_24px_70px_-24px_rgba(0,0,0,0.22)] ring-1 ring-black/[0.06] sm:inset-5 sm:px-12 dark:bg-[#0d0e10] dark:text-neutral-100 dark:ring-white/10"
             >
               <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center">
-                <p className="mb-6 font-mono text-xs tracking-wider text-neutral-400 uppercase">
+                <p className="mb-6 font-mono text-xs tracking-wider text-neutral-400 uppercase dark:text-neutral-500">
                   {isAuthenticated
                     ? `${profile.studioName || profile.name} · ${profile.discipline}`
-                    : 'BriefReady · Freelancer Intake Studio'}
+                    : 'Clarifi · Freelancer Intake Studio'}
                 </p>
 
                 {isAuthenticated ? (
-                  <ul className="flex flex-col divide-y divide-black/[0.05]">
+                  <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.08]">
                     {MENU_ITEMS.map((item, idx) => {
                       const active = activeRoute === item.id
                       return (
@@ -215,18 +245,20 @@ export function Navbar({
                             type="button"
                             onClick={() => handleSelectRoute(item.id)}
                             className={`group flex w-full cursor-pointer items-center justify-between py-4 text-left transition-transform duration-150 active:scale-[0.99] ${
-                              active ? 'text-neutral-950' : 'text-neutral-400 hover:text-neutral-900'
+                              active
+                                ? 'text-neutral-950 dark:text-white'
+                                : 'text-neutral-400 hover:text-neutral-900 dark:text-neutral-500 dark:hover:text-neutral-100'
                             }`}
                           >
                             <div className="flex items-baseline gap-4 sm:gap-6">
-                              <span className="font-mono text-xs tabular-nums text-neutral-400">
+                              <span className="font-mono text-xs tabular-nums text-neutral-400 dark:text-neutral-500">
                                 {item.num}
                               </span>
                               <div>
                                 <span className="block text-2xl font-medium tracking-[-0.025em] sm:text-[28px]">
                                   {item.label}
                                 </span>
-                                <span className="mt-0.5 block text-xs text-neutral-500">
+                                <span className="mt-0.5 block text-xs text-neutral-500 dark:text-neutral-400">
                                   {item.hint}
                                 </span>
                               </div>
@@ -253,15 +285,17 @@ export function Navbar({
                           setMenuOpen(false)
                           onSignOut()
                         }}
-                        className="group flex w-full cursor-pointer items-center justify-between py-4 text-left text-neutral-400 transition-colors hover:text-rose-600"
+                        className="group flex w-full cursor-pointer items-center justify-between py-4 text-left text-neutral-400 transition-colors hover:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400"
                       >
                         <div className="flex items-baseline gap-4 sm:gap-6">
-                          <span className="font-mono text-xs tabular-nums text-neutral-400">05</span>
+                          <span className="font-mono text-xs tabular-nums text-neutral-400 dark:text-neutral-500">
+                            05
+                          </span>
                           <div>
                             <span className="block text-2xl font-medium tracking-[-0.025em] sm:text-[28px]">
                               Sign out
                             </span>
-                            <span className="mt-0.5 block text-xs text-neutral-500">
+                            <span className="mt-0.5 block text-xs text-neutral-500 dark:text-neutral-400">
                               Return to login & onboarding flow
                             </span>
                           </div>
@@ -270,18 +304,18 @@ export function Navbar({
                     </motion.li>
                   </ul>
                 ) : (
-                  <div className="rounded-3xl border border-black/[0.06] bg-neutral-50/70 p-8">
-                    <p className="text-2xl font-medium tracking-tight text-neutral-950">
+                  <div className="rounded-3xl border border-black/[0.06] bg-neutral-50/70 p-8 dark:border-white/10 dark:bg-white/[0.04]">
+                    <p className="text-2xl font-medium tracking-tight text-neutral-950 dark:text-white">
                       Sign in or complete onboarding first
                     </p>
-                    <p className="mt-2 text-sm text-neutral-600">
-                      Tell BriefReady about your freelance services and typical clients so every review and draft question matches your workflow.
+                    <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+                      Tell Clarifi about your freelance services and typical clients so every review and draft question matches your workflow.
                     </p>
                   </div>
                 )}
               </div>
 
-              <div className="mx-auto flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-5 text-xs text-neutral-500">
+              <div className="mx-auto flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-5 text-xs text-neutral-500 dark:border-white/10 dark:text-neutral-400">
                 <span>
                   {activeProjectTitle
                     ? `Active: ${activeProjectTitle} · Iteration ${activeIteration ?? 0}/2`

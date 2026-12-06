@@ -5,11 +5,13 @@ import { ATTACHMENT_BUCKET } from '@/lib/server/attachments'
 import {
   FactSchema,
   GuidedAnswersSchema,
+  HighlightSchema,
   jsonError,
   loadBrief,
   parseUuid,
   QuestionSchema,
   requireUser,
+  ReviewItemSchema,
   TodoSchema,
   toProject,
 } from '@/lib/server/briefs'
@@ -26,7 +28,11 @@ export async function GET(_request: NextRequest, ctx: RouteContext<'/api/briefs/
   return NextResponse.json({ brief: toProject(brief) })
 }
 
-/** Fields the freelancer edits directly in the UI. Analysis output is only written by /analyze and /followups. */
+/**
+ * Fields the freelancer edits directly in the UI. Review items and highlights are only patched
+ * when a review card is moved between columns; everything else in the analysis output is
+ * written by /analyze and /followups.
+ */
 const UpdateBrief = z
   .object({
     title: z.string().trim().min(1).max(200),
@@ -37,6 +43,8 @@ const UpdateBrief = z
     questions: z.array(QuestionSchema).max(40),
     todoItems: z.array(TodoSchema).max(80),
     confirmedFacts: z.array(FactSchema).max(120),
+    reviewItems: z.array(ReviewItemSchema).max(300),
+    highlights: z.array(HighlightSchema).max(500),
     formOpen: z.boolean(),
   })
   .partial()
@@ -69,6 +77,8 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<'/api/briefs
     ...(p.questions !== undefined ? { questions: p.questions } : {}),
     ...(p.todoItems !== undefined ? { todo_items: p.todoItems } : {}),
     ...(p.confirmedFacts !== undefined ? { confirmed_facts: p.confirmedFacts } : {}),
+    ...(p.reviewItems !== undefined ? { review_items: p.reviewItems } : {}),
+    ...(p.highlights !== undefined ? { highlights: p.highlights } : {}),
     ...(p.formOpen !== undefined ? { form_open: p.formOpen } : {}),
   }
 

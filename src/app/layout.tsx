@@ -15,19 +15,27 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "BriefReady — Turn messy client requests into crystal-clear project briefs",
+  title: "Clarifi — Turn messy client requests into crystal-clear project briefs",
   description: "Turn unclear client requests into clear project briefs.",
 };
+
+// Applies the saved Light / Dark theme before first paint so returning users don't see a flash.
+// The app itself forces the light theme on the sign-in screens.
+const THEME_BOOT_SCRIPT = `try{if(localStorage.getItem('briefready_theme_v1')==='dark'){var r=document.documentElement;r.setAttribute('data-theme','dark');r.classList.add('dark');r.style.colorScheme='dark'}}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       data-theme="light"
       style={{ colorScheme: "light" }}
       className={`${geistSans.variable} ${geistMono.variable}`}
     >
-      <body className="bg-white text-neutral-950 antialiased selection:bg-neutral-900 selection:text-white">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
+      <body className="bg-[var(--br-bg)] text-[var(--br-fg)] antialiased selection:bg-neutral-900 selection:text-white dark:selection:bg-white dark:selection:text-neutral-950">
         {children}
       </body>
     </html>

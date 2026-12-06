@@ -89,7 +89,7 @@ export function ClientForm() {
   return (
     <main className="min-h-dvh bg-white px-4 py-12 text-neutral-950">
       <div className="mx-auto w-full max-w-xl">
-        <p className="font-mono text-[11px] tracking-wider text-neutral-400 uppercase">BriefReady · Project questions</p>
+        <p className="font-mono text-[11px] tracking-wider text-neutral-400 uppercase">Clarifi · Project questions</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] sm:text-3xl">{form.title}</h1>
         <p className="mt-2 text-sm leading-relaxed text-neutral-600">
           {from} needs a few details to confirm the scope{form.clientName ? ` for ${form.clientName}` : ''}. Answer what

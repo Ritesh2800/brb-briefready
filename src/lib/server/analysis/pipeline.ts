@@ -241,6 +241,7 @@ class Builder {
     if (this.overlaps(params.quote.source.id, params.quote.start, params.quote.end)) return
     this.spans.push({ source: params.quote.source.id, start: params.quote.start, end: params.quote.end })
     const reviewId = this.id('rev')
+    const factId = this.id('fact')
     const sourceNote = params.quote.source.id === 'original' ? '' : ` (from ${params.quote.source.label})`
     this.reviewItems.push({
       id: reviewId,
@@ -250,9 +251,11 @@ class Builder {
       quote: params.quote.text,
       explanation: `${params.explanation}${sourceNote}`,
       round: params.quote.source.round,
+      suggestedQuestion: `Could you confirm the details of "${params.quote.text}"?`,
+      factId,
     })
     this.confirmedFacts.push({
-      id: this.id('fact'),
+      id: factId,
       category: params.category,
       label: params.title,
       detail: `${params.explanation}${sourceNote}`,
@@ -271,6 +274,13 @@ class Builder {
     quote: { start: number; end: number; text: string; source: QuoteSource }
   }) {
     const reviewId = this.id('rev')
+    const todoId = this.id('todo')
+    const questionId = this.question(
+      params.question,
+      params.priority,
+      `Unclear wording: "${params.quote.text}"`,
+      params.category,
+    )
     this.reviewItems.push({
       id: reviewId,
       status: 'unclear',
@@ -279,9 +289,12 @@ class Builder {
       quote: params.quote.text,
       explanation: params.explanation,
       round: this.round,
+      suggestedQuestion: params.question.trim() || undefined,
+      questionId,
+      todoId,
     })
     this.todoItems.push({
-      id: this.id('todo'),
+      id: todoId,
       category: params.category,
       task: `Clarify "${params.quote.text}": ${params.title}`,
       severity: 'unclear',
@@ -290,7 +303,6 @@ class Builder {
       linkedQuote: params.quote.text,
       round: this.round,
     })
-    this.question(params.question, params.priority, `Unclear wording: "${params.quote.text}"`, params.category)
     this.highlight(params.quote, 'unclear', reviewId, params.explanation)
   }
 
@@ -302,16 +314,22 @@ class Builder {
     question: string
     priority: 'high' | 'medium' | 'low'
   }) {
+    const reviewId = this.id('rev')
+    const todoId = this.id('todo')
+    const questionId = this.question(params.question, params.priority, `Missing: ${params.title}`, params.category)
     this.reviewItems.push({
-      id: this.id('rev'),
+      id: reviewId,
       status: 'missing',
       category: params.category,
       title: params.title,
       explanation: `${params.explanation} To be confirmed.`,
       round: this.round,
+      suggestedQuestion: params.question.trim() || undefined,
+      questionId,
+      todoId,
     })
     this.todoItems.push({
-      id: this.id('todo'),
+      id: todoId,
       category: params.category,
       task: params.task,
       severity: 'missing',
@@ -319,18 +337,26 @@ class Builder {
       done: false,
       round: this.round,
     })
-    this.question(params.question, params.priority, `Missing: ${params.title}`, params.category)
   }
 
   fact(fact: Omit<TrackerFact, 'id'>) {
     this.confirmedFacts.push({ id: this.id('fact'), ...fact })
   }
 
-  private question(text: string, priority: DraftQuestion['priority'], reason: string, category: TrackerCategory) {
+  /** Adds a question (deduplicated) and returns its id, or undefined when the text is empty. */
+  private question(
+    text: string,
+    priority: DraftQuestion['priority'],
+    reason: string,
+    category: TrackerCategory,
+  ): string | undefined {
     const question = text.trim()
-    if (!question) return
-    if (this.questions.some((q) => q.question.toLowerCase() === question.toLowerCase())) return
-    this.questions.push({ id: this.id('q'), priority, question, reason, included: true, category })
+    if (!question) return undefined
+    const existing = this.questions.find((q) => q.question.toLowerCase() === question.toLowerCase())
+    if (existing) return existing.id
+    const id = this.id('q')
+    this.questions.push({ id, priority, question, reason, included: true, category })
+    return id
   }
 
   finish(previousTodos: TrackerTodo[] | undefined) {

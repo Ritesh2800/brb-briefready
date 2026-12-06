@@ -64,7 +64,16 @@ export async function getBrief(id: string): Promise<BriefProject> {
 export type BriefPatch = Partial<
   Pick<
     BriefProject,
-    'title' | 'clientName' | 'guidedAnswers' | 'draftIntro' | 'draftClosing' | 'questions' | 'todoItems' | 'formOpen'
+    | 'title'
+    | 'clientName'
+    | 'guidedAnswers'
+    | 'draftIntro'
+    | 'draftClosing'
+    | 'questions'
+    | 'todoItems'
+    | 'formOpen'
+    | 'reviewItems'
+    | 'highlights'
   > & { confirmedFacts: TrackerFact[] }
 >
 

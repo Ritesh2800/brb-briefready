@@ -227,7 +227,7 @@ type Page = {
 const newPage = (): Page => ({ canvas: document.createElement('canvas'), ctx: null, key: '', at: 0, stale: true, fill: '', size: '', left: 0, top: 0, sx: 0, sy: 0, pinned: [], rigid: false, scrolled: false, timer: 0 })
 
 /** The shared physics and shape of one popup: the anchor's canvas and the surface's both draw it. */
-function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: GlassPopupFrom) {
+function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: GlassPopupFrom, liveReflection = false) {
   /** Its own tempo (the `tempo` prop), if it has one; else the page's (see GlassTempo in engine.ts). */
   let tempo: GlassTempo | undefined
   const quick = () => tempoOf(tempo) === 'quick'
@@ -901,9 +901,12 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
               (timer) => (page.timer = timer),
               () => {
                 // (The page behind is looked at again, not the glass: no size or colour is re-read,
-                // and no new picture of the surroundings is taken for the mirror.)
+                // unless `liveReflection` is opted in for dynamic border colour updates.)
                 page.stale = true
-                if (triggerView) triggerView.repaint = true
+                if (triggerView) {
+                  triggerView.repaint = true
+                  if (liveReflection) triggerView.dirty = true
+                }
                 if (panelView) panelView.repaint = true
                 engine?.wake()
               },
@@ -964,6 +967,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   /** What a rim mirrors of the page around its canvas (`height`: the control's own). */
   const mirrorOf = (box: Box, height: number): NonNullable<GlassLens['reflection']> => ({
     height,
+    live: liveReflection,
     paint: (around, reach) => {
       drawAround(around, document.body, { left: box.L, top: box.T, width: box.W, height: box.H }, reach, {
         skip: (el) => el === host || el === content || el.hasAttribute('data-glass-skip'),
@@ -1421,7 +1425,10 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     // (When it is the page that scrolls, the glass and what is behind it go by together.)
     const onScroll = (ev: Event) => {
       if (!(ev.target instanceof Element)) for (const p of [...pages, panelPage]) if (p) p.scrolled = true
-      if (triggerView) triggerView.repaint = true
+      if (triggerView) {
+        triggerView.repaint = true
+        if (liveReflection) triggerView.dirty = true
+      }
       if (panelView) panelView.repaint = true
       e.wake()
     }
@@ -1716,8 +1723,8 @@ export function GlassPopupText({ children, delay = 0, className }: { children: s
 export const spellLabel = (children: ReactNode) => Children.map(children, (child) => (typeof child === 'string' && child.trim() ? <GlassPopupText>{child}</GlassPopupText> : child))
 
 /** One gooey popup: hand the result to its GlassPopupAnchor and GlassPopupSurface. `matchWidth` keeps the surface as wide as the anchor; `opening` picks the motion (see GlassPopupOpening) and `from` the way a morphing surface comes in (see GlassPopupFrom). */
-export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo } = {}): GlassPopup {
-  const popup = useMemo(() => createMorph(matchWidth, opening, from), [matchWidth, opening, from])
+export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo, liveReflection = false }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo; liveReflection?: boolean } = {}): GlassPopup {
+  const popup = useMemo(() => createMorph(matchWidth, opening, from, liveReflection), [matchWidth, opening, from, liveReflection])
   // (Read on every frame: a change takes effect at once, with nothing made again.)
   popup.setTempo(tempo)
   return popup

@@ -59,6 +59,14 @@ export interface ReviewItem {
   quote?: string
   explanation: string
   round: 0 | 1 | 2
+  /** True once the freelancer dragged this card to another column. */
+  movedByUser?: boolean
+  /** Question to ask the client if this item is (or is moved to) unclear / missing. */
+  suggestedQuestion?: string
+  /** Ids of the question, todo and confirmed fact generated for this item, so moves stay in sync. */
+  questionId?: string
+  todoId?: string
+  factId?: string
 }
 
 export interface TextHighlight {

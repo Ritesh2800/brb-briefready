@@ -83,6 +83,32 @@ export const FactSchema = z.object({
   resolved: z.boolean().optional(),
 })
 
+/** Review items / highlights come from the analysis, so limits are generous (abuse guard only). */
+export const ReviewItemSchema = z.object({
+  id: z.string().max(100),
+  status: z.enum(['confirmed', 'unclear', 'missing']),
+  category: Category,
+  title: z.string().max(2000),
+  quote: z.string().max(10000).optional(),
+  explanation: z.string().max(10000),
+  round: Round,
+  movedByUser: z.boolean().optional(),
+  suggestedQuestion: z.string().max(4000).optional(),
+  questionId: z.string().max(100).optional(),
+  todoId: z.string().max(100).optional(),
+  factId: z.string().max(120).optional(),
+})
+
+export const HighlightSchema = z.object({
+  id: z.string().max(100),
+  start: z.number().int().min(0),
+  end: z.number().int().min(0),
+  text: z.string().max(10000),
+  status: z.enum(['confirmed', 'unclear']),
+  reviewId: z.string().max(100),
+  reason: z.string().max(10000),
+})
+
 export function parseUuid(id: string): string | null {
   return z.uuid().safeParse(id).success ? id : null
 }

@@ -10,7 +10,7 @@ import {
   ViewIcon,
 } from '@hugeicons/core-free-icons'
 import { motion } from 'motion/react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
@@ -22,6 +22,8 @@ import {
   GlassDialogFooter,
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
+import { gatherPage } from '@/components/liquid-glass/glass-gather'
+import { lightGlass } from '@/components/liquid-glass/glass-layer'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { shareUrlFor } from '@/lib/briefsApi'
 import type { BriefProject, DraftQuestion } from '@/types/brief'
@@ -36,23 +38,19 @@ interface EditableDraftSectionProps {
   onOpenFormPreview: () => void
 }
 
-const PRIORITY_BADGE: Record<DraftQuestion['priority'], string> = {
-  high: 'bg-rose-500/12 text-rose-800 border-rose-500/20',
-  medium: 'bg-amber-400/20 text-amber-900 border-amber-500/25',
-  low: 'bg-neutral-100 text-neutral-600 border-black/[0.08]',
-}
-
 export function EditableDraftSection({
   project,
   onUpdateDraft,
   onOpenFormPreview,
 }: EditableDraftSectionProps) {
   const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'brief-doc'>('edit')
-  const [copiedMsg, setCopiedMsg] = useState(false)
-  const [copiedLink, setCopiedLink] = useState(false)
   const [newQOpen, setNewQOpen] = useState(false)
   const [newQText, setNewQText] = useState('')
-  const [newQPrio, setNewQPrio] = useState<DraftQuestion['priority']>('medium')
+  const [copiedMsg, setCopiedMsg] = useState(false)
+  const [copiedLink, setCopiedLink] = useState(false)
+
+  const msgTimerRef = useRef<number | null>(null)
+  const linkTimerRef = useRef<number | null>(null)
 
   const includedQuestions = useMemo(
     () => project.questions.filter((q) => q.included),
@@ -60,9 +58,7 @@ export function EditableDraftSection({
   )
 
   const compiledClientMessage = useMemo(() => {
-    const numbered = includedQuestions
-      .map((q, i) => `${i + 1}. ${q.question}`)
-      .join('\n')
+    const numbered = includedQuestions.map((q, i) => `${i + 1}. ${q.question}`).join('\n')
     return `${project.draftIntro}\n\n${numbered || '(No open questions selected)'}\n\n${project.draftClosing}`
   }, [project.draftIntro, project.draftClosing, includedQuestions])
 
@@ -77,36 +73,62 @@ export function EditableDraftSection({
     return `# ${project.title}\nClient: ${project.clientName}\n\n## Confirmed Deliverables & Constraints\n${confirmedLines || '- None confirmed yet'}\n\n## Unresolved (To Be Confirmed)\n${unresolvedLines || '- All open items confirmed'}`
   }, [project])
 
-  const handleCopyMessage = async () => {
-    const payload = viewMode === 'brief-doc' ? compiledVerifiedBrief : compiledClientMessage
+  const copyWithFallback = async (value: string): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(payload)
+      await navigator.clipboard.writeText(value)
     } catch {
-      toast.error('Clipboard is not available', { description: 'Select the text in the preview and copy it manually.' })
-      return
+      const ta = document.createElement('textarea')
+      ta.value = value
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(ta)
+      if (!ok) throw new Error('Clipboard permission denied.')
     }
-    setCopiedMsg(true)
-    window.setTimeout(() => setCopiedMsg(false), 2000)
-    toast.success(viewMode === 'brief-doc' ? 'Editable brief copied' : 'Client questions copied', {
-      description: 'Ready to paste directly into email, Slack, or WhatsApp.',
-    })
   }
 
-  const handleCopyLink = async () => {
+  const triggerButtonRipple = (btn: HTMLElement) => {
+    lightGlass(btn)
+    const rect = btn.getBoundingClientRect()
+    gatherPage(
+      { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+      { keep: btn, span: 185 },
+    )
+  }
+
+  const handleCopyMessage = async (btn: HTMLElement) => {
+    const payload = viewMode === 'brief-doc' ? compiledVerifiedBrief : compiledClientMessage
+    try {
+      await copyWithFallback(payload)
+      triggerButtonRipple(btn)
+      setCopiedMsg(true)
+      if (msgTimerRef.current) window.clearTimeout(msgTimerRef.current)
+      msgTimerRef.current = window.setTimeout(() => setCopiedMsg(false), 2200)
+    } catch (err) {
+      toast.error('Unable to copy to clipboard', {
+        description: err instanceof Error ? err.message : 'Clipboard permission denied.',
+      })
+    }
+  }
+
+  const handleCopyLink = async (btn: HTMLElement) => {
     const url = shareUrlFor(project.shareToken)
     try {
-      await navigator.clipboard.writeText(url)
+      await copyWithFallback(url)
+      triggerButtonRipple(btn)
+      setCopiedLink(true)
+      if (linkTimerRef.current) window.clearTimeout(linkTimerRef.current)
+      linkTimerRef.current = window.setTimeout(() => setCopiedLink(false), 2200)
+      toast.success('Client form link copied', {
+        description: project.formOpen
+          ? 'Your client can answer the open questions without signing in.'
+          : 'Note: the form is closed. Reopen it from Client Form to accept answers.',
+      })
     } catch {
       toast.info('Copy the form link manually', { description: url })
-      return
     }
-    setCopiedLink(true)
-    window.setTimeout(() => setCopiedLink(false), 2000)
-    toast.success('Client form link copied', {
-      description: project.formOpen
-        ? 'Your client can answer the open questions without signing in.'
-        : 'Note: the form is closed. Reopen it from Client Form to accept answers.',
-    })
   }
 
   const updateQuestion = (id: string, patch: Partial<DraftQuestion>) => {
@@ -132,121 +154,129 @@ export function EditableDraftSection({
     if (!newQText.trim()) return
     const item: DraftQuestion = {
       id: `q-custom-${Date.now()}`,
-      priority: newQPrio,
+      priority: 'medium',
       question: newQText.trim(),
-      reason: 'Added manually by freelancer',
+      reason: 'Added manually',
       included: true,
       category: 'Deliverables & Scope',
     }
     onUpdateDraft({ questions: [...project.questions, item] })
     setNewQText('')
     setNewQOpen(false)
-    toast.success('Question added to draft')
   }
 
   return (
     <motion.section
       aria-label="Editable AI Draft & Client Questions"
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.12, type: 'spring', bounce: 0, duration: 0.44 }}
-      className="rounded-[28px] border border-black/[0.07] bg-white p-5 shadow-[0_18px_48px_-26px_rgba(0,0,0,0.12)] sm:p-7"
+      transition={{ delay: 0.08, type: 'spring', bounce: 0, duration: 0.42 }}
+      className="br-card-shadow rounded-[26px] border border-black/[0.07] bg-white p-5 sm:p-6 dark:border-white/10 dark:bg-[#0d0e10]"
     >
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-black/[0.06] pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] pb-4 dark:border-white/[0.08]">
         <div>
-          <p className="font-mono text-[11px] font-medium tracking-wider text-neutral-400 uppercase">
-            03 · AI Final Draft & Editable Client Questionnaire
+          <p className="font-mono text-[11px] font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500">
+            03 · Ready-to-Send Client Questions
           </p>
-          <h2 className="mt-0.5 text-xl font-semibold tracking-[-0.02em] text-neutral-950 sm:text-2xl">
-            Ready-to-Send Questions & Verified Brief
+          <h2 className="mt-0.5 text-lg font-semibold tracking-[-0.02em] text-neutral-950 sm:text-xl dark:text-white">
+            Editable Draft & Verified Brief
           </h2>
-          <p className="mt-0.5 text-xs text-neutral-500">
-            Edit any question inline, reorder priorities, copy directly for your client, or use the share link button.
-          </p>
         </div>
 
-        <GlassTabs
-          aria-label="Draft view mode"
-          size="sm"
-          value={viewMode}
-          onValueChange={(v) => setViewMode(v as 'edit' | 'preview' | 'brief-doc')}
-          options={[
-            { value: 'edit', label: `Edit Questions (${includedQuestions.length})` },
-            { value: 'preview', label: 'Copy-Paste Preview' },
-            { value: 'brief-doc', label: 'Verified Brief' },
-          ]}
-        />
+        <div className="max-w-full overflow-x-auto pb-0.5">
+          <GlassTabs
+            aria-label="Draft view mode"
+            size="sm"
+            value={viewMode}
+            onValueChange={(v) => setViewMode(v as 'edit' | 'preview' | 'brief-doc')}
+            options={[
+              { value: 'edit', label: `Questions (${includedQuestions.length})` },
+              { value: 'preview', label: 'Preview' },
+              { value: 'brief-doc', label: 'Verified Brief' },
+            ]}
+          />
+        </div>
       </div>
 
-      {/* Main Content Area */}
+      {/* Main Content Area — compact and scannable */}
       {viewMode === 'edit' && (
-        <div className="mt-5 space-y-5">
-          {/* Editable Intro */}
-          <div>
+        <div className="mt-4 space-y-3">
+          {/* Compact Intro */}
+          <div className="flex flex-col gap-1">
             <label
               htmlFor="draft-intro"
-              className="mb-1.5 block font-mono text-[11px] font-medium text-neutral-500 uppercase"
+              className="font-mono text-[10px] font-medium text-neutral-400 uppercase dark:text-neutral-500"
             >
-              Opening Message (Editable)
+              Opening
             </label>
-            <textarea
+            <input
               id="draft-intro"
-              rows={2}
+              type="text"
               value={project.draftIntro}
               onChange={(e) => onUpdateDraft({ draftIntro: e.target.value })}
-              className="w-full resize-none rounded-2xl border border-black/[0.07] bg-neutral-50/70 px-4 py-3 text-sm leading-relaxed text-neutral-900 outline-none focus:border-black/20 focus:bg-white"
+              className="h-10 w-full rounded-xl border border-black/[0.07] bg-neutral-50/70 px-3.5 text-sm text-neutral-900 outline-none focus:border-black/20 focus:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:focus:border-white/25 dark:focus:bg-white/[0.07]"
             />
           </div>
 
-          {/* Editable Prioritized Questions */}
-          <div className="space-y-3">
+          {/* Inline Single-Row Editable Questions: [Checkbox] Q1 [Editable Input] [Controls] */}
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] font-medium text-neutral-500 uppercase">
-                Prioritised Client Questions
+              <span className="font-mono text-[10px] font-medium text-neutral-400 uppercase dark:text-neutral-500">
+                Questions (Check, edit inline, or reorder)
               </span>
               <button
                 type="button"
                 onClick={() => setNewQOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-black/[0.08] bg-neutral-50 px-3 py-1 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-black/[0.08] bg-neutral-50 px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-200 dark:hover:bg-white/[0.1]"
               >
-                <HugeiconsIcon icon={Add01Icon} className="size-3.5" />
+                <HugeiconsIcon icon={Add01Icon} className="size-3" />
                 Add question
               </button>
             </div>
 
-            {project.questions.map((q, index) => (
-              <div
-                key={q.id}
-                className={`rounded-2xl border p-3.5 transition-colors sm:p-4 ${
-                  q.included
-                    ? 'border-black/[0.08] bg-white shadow-2xs'
-                    : 'border-black/[0.05] bg-neutral-50/70 opacity-65'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
+            {project.questions.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-black/[0.08] px-4 py-4 text-center text-xs text-neutral-400 dark:border-white/10 dark:text-neutral-500">
+                All items are marked confirmed — no open questions needed, or click Add question.
+              </div>
+            ) : (
+              project.questions.map((q, index) => (
+                <div
+                  key={q.id}
+                  className={`flex items-center gap-1.5 rounded-2xl border px-2.5 py-2 transition-colors sm:gap-2.5 sm:px-3 ${
+                    q.included
+                      ? 'border-black/[0.07] bg-white dark:border-white/10 dark:bg-white/[0.03]'
+                      : 'border-black/[0.04] bg-neutral-50/70 opacity-60 dark:border-white/[0.05] dark:bg-white/[0.015]'
+                  }`}
+                >
+                  <div className="shrink-0">
                     <Checkbox
                       size="sm"
-                      label={`Q${index + 1}`}
+                      label=""
                       checked={q.included}
                       onChange={(checked) => updateQuestion(q.id, { included: checked })}
                     />
-                    <span
-                      className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium uppercase ${PRIORITY_BADGE[q.priority]}`}
-                    >
-                      {q.priority}
-                    </span>
-                    <span className="text-[11px] text-neutral-400">{q.reason}</span>
                   </div>
 
-                  <div className="flex items-center gap-1">
+                  <span className="w-6 shrink-0 font-mono text-xs font-semibold tabular-nums text-neutral-500 sm:w-7 dark:text-neutral-400">
+                    Q{index + 1}
+                  </span>
+
+                  <input
+                    type="text"
+                    aria-label={`Edit question ${index + 1}`}
+                    value={q.question}
+                    onChange={(e) => updateQuestion(q.id, { question: e.target.value })}
+                    className="h-9 min-w-0 flex-1 rounded-lg bg-transparent px-1.5 text-sm text-neutral-900 outline-none focus:bg-neutral-50 focus:ring-1 focus:ring-black/10 sm:px-2 dark:text-neutral-100 dark:focus:bg-white/[0.05] dark:focus:ring-white/15"
+                  />
+
+                  <div className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
                       aria-label="Move question up"
                       disabled={index === 0}
                       onClick={() => moveQuestion(index, -1)}
-                      className="cursor-pointer rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-30"
+                      className="cursor-pointer rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-30 dark:hover:bg-white/10 dark:hover:text-white"
                     >
                       <HugeiconsIcon icon={ArrowUp01Icon} className="size-3.5" />
                     </button>
@@ -255,7 +285,7 @@ export function EditableDraftSection({
                       aria-label="Move question down"
                       disabled={index === project.questions.length - 1}
                       onClick={() => moveQuestion(index, 1)}
-                      className="cursor-pointer rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-30"
+                      className="cursor-pointer rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-30 dark:hover:bg-white/10 dark:hover:text-white"
                     >
                       <HugeiconsIcon icon={ArrowDown01Icon} className="size-3.5" />
                     </button>
@@ -263,82 +293,72 @@ export function EditableDraftSection({
                       type="button"
                       aria-label="Remove question"
                       onClick={() => removeQuestion(q.id)}
-                      className="cursor-pointer rounded-lg p-1 text-neutral-400 hover:bg-rose-50 hover:text-rose-600"
+                      className="cursor-pointer rounded-lg p-1 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                     >
                       <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
                     </button>
                   </div>
                 </div>
-
-                <textarea
-                  aria-label={`Edit question ${index + 1}`}
-                  rows={2}
-                  value={q.question}
-                  onChange={(e) => updateQuestion(q.id, { question: e.target.value })}
-                  className="mt-2.5 w-full resize-none rounded-xl border border-black/[0.06] bg-neutral-50/70 px-3.5 py-2.5 text-sm leading-relaxed text-neutral-900 outline-none focus:border-black/20 focus:bg-white"
-                />
-              </div>
-            ))}
+              ))
+            )}
           </div>
 
-          {/* Editable Closing */}
-          <div>
+          {/* Compact Closing */}
+          <div className="flex flex-col gap-1">
             <label
               htmlFor="draft-closing"
-              className="mb-1.5 block font-mono text-[11px] font-medium text-neutral-500 uppercase"
+              className="font-mono text-[10px] font-medium text-neutral-400 uppercase dark:text-neutral-500"
             >
-              Closing Line (Editable)
+              Closing
             </label>
-            <textarea
+            <input
               id="draft-closing"
-              rows={2}
+              type="text"
               value={project.draftClosing}
               onChange={(e) => onUpdateDraft({ draftClosing: e.target.value })}
-              className="w-full resize-none rounded-2xl border border-black/[0.07] bg-neutral-50/70 px-4 py-3 text-sm leading-relaxed text-neutral-900 outline-none focus:border-black/20 focus:bg-white"
+              className="h-10 w-full rounded-xl border border-black/[0.07] bg-neutral-50/70 px-3.5 text-sm text-neutral-900 outline-none focus:border-black/20 focus:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:focus:border-white/25 dark:focus:bg-white/[0.07]"
             />
           </div>
         </div>
       )}
 
       {viewMode === 'preview' && (
-        <div className="mt-5 rounded-2xl border border-black/[0.07] bg-neutral-50/70 p-5">
-          <p className="mb-2 font-mono text-[11px] text-neutral-400 uppercase">
+        <div className="mt-4 rounded-2xl border border-black/[0.07] bg-neutral-50/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+          <p className="mb-1.5 font-mono text-[10px] text-neutral-400 uppercase dark:text-neutral-500">
             Direct Copy-Paste Client Message
           </p>
-          <pre className="font-sans text-sm leading-[1.7] whitespace-pre-wrap text-neutral-800">
+          <pre className="font-sans text-sm leading-[1.65] whitespace-pre-wrap text-neutral-800 dark:text-neutral-200">
             {compiledClientMessage}
           </pre>
         </div>
       )}
 
       {viewMode === 'brief-doc' && (
-        <div className="mt-5 rounded-2xl border border-black/[0.07] bg-neutral-50/70 p-5">
-          <p className="mb-2 font-mono text-[11px] text-neutral-400 uppercase">
-            Confirmed Brief & Deliverables Checklist (Unresolved marked To be confirmed)
+        <div className="mt-4 rounded-2xl border border-black/[0.07] bg-neutral-50/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+          <p className="mb-1.5 font-mono text-[10px] text-neutral-400 uppercase dark:text-neutral-500">
+            Confirmed Brief & Deliverables Checklist
           </p>
-          <pre className="font-mono text-xs leading-[1.8] whitespace-pre-wrap text-neutral-800">
+          <pre className="font-mono text-xs leading-[1.75] whitespace-pre-wrap text-neutral-800 dark:text-neutral-200">
             {compiledVerifiedBrief}
           </pre>
         </div>
       )}
 
-      {/* Action Row: >= 8px gaps, uniform 40px (md) Liquid Glass buttons */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-5">
+      {/* Action Row: Button-local Liquid Glass after-effect + gather ripple (no success toast clutter) */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4 dark:border-white/[0.08]">
         <div className="flex flex-wrap items-center gap-2.5">
           <GlassButton
             size="md"
             material="tinted"
-            aria-label={
+            aria-label={copiedMsg ? 'Copied' : viewMode === 'brief-doc' ? 'Copy Verified Brief' : 'Copy Client Message'}
+            className={
               copiedMsg
-                ? 'Copied'
-                : viewMode === 'brief-doc'
-                  ? 'Copy Verified Brief'
-                  : 'Copy Client Message'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950'
             }
-            className={copiedMsg ? 'bg-emerald-600 text-white' : 'bg-neutral-950 text-white'}
             icon={<HugeiconsIcon icon={copiedMsg ? CheckmarkCircle02Icon : Copy01Icon} />}
             iconPosition="start"
-            onClick={() => void handleCopyMessage()}
+            onClick={(e) => void handleCopyMessage(e.currentTarget)}
           >
             {copiedMsg
               ? 'Copied'
@@ -349,10 +369,13 @@ export function EditableDraftSection({
 
           <GlassButton
             size="md"
-            aria-label={copiedLink ? 'Link Copied' : 'Copy Link'}
+            aria-label={copiedLink ? 'Link Copied' : 'Copy Form Link'}
+            className={
+              copiedLink ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' : ''
+            }
             icon={<HugeiconsIcon icon={copiedLink ? CheckmarkCircle02Icon : Link02Icon} />}
             iconPosition="start"
-            onClick={() => void handleCopyLink()}
+            onClick={(e) => void handleCopyLink(e.currentTarget)}
           >
             {copiedLink ? 'Link Copied' : 'Copy Form Link'}
           </GlassButton>
@@ -375,26 +398,13 @@ export function EditableDraftSection({
           <GlassDialogDescription>
             Include an extra question tailored to your client or project scope.
           </GlassDialogDescription>
-          <div className="flex flex-col gap-3">
-            <GlassTabs
-              aria-label="Question priority"
-              size="sm"
-              value={newQPrio}
-              onValueChange={(v) => setNewQPrio(v as DraftQuestion['priority'])}
-              options={[
-                { value: 'high', label: 'High priority' },
-                { value: 'medium', label: 'Medium' },
-                { value: 'low', label: 'Nice to know' },
-              ]}
-            />
-            <textarea
-              rows={3}
-              value={newQText}
-              onChange={(e) => setNewQText(e.target.value)}
-              placeholder="e.g., Will your team handle domain DNS & hosting transfer at launch?"
-              className="w-full rounded-2xl border border-black/[0.08] bg-black/[0.03] p-3.5 text-sm outline-none focus:ring-2 focus:ring-[#3291FF]"
-            />
-          </div>
+          <textarea
+            rows={3}
+            value={newQText}
+            onChange={(e) => setNewQText(e.target.value)}
+            placeholder="e.g., Will your team handle domain DNS & hosting transfer at launch?"
+            className="w-full rounded-2xl border border-black/[0.08] bg-black/[0.03] p-3.5 text-sm outline-none focus:ring-2 focus:ring-[#3291FF] dark:border-white/15 dark:bg-white/[0.06] dark:text-white"
+          />
           <GlassDialogFooter>
             <GlassDialogClose>Cancel</GlassDialogClose>
             <GlassDialogClose variant="solid" onClick={addQuestion}>

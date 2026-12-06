@@ -65,35 +65,41 @@ export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
         >
           Back to Workspace
         </GlassButton>
-        <span className="font-mono text-xs text-neutral-400">Freelancer Context</span>
+        <span className="font-mono text-xs text-neutral-400 dark:text-neutral-500">
+          Freelancer Context
+        </span>
       </div>
 
-      <div className="rounded-[28px] border border-black/[0.07] bg-white p-6 shadow-[0_20px_50px_-26px_rgba(0,0,0,0.12)] sm:p-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+      <div className="br-card-shadow rounded-[28px] border border-black/[0.07] bg-white p-6 sm:p-8 dark:border-white/10 dark:bg-[#0d0e10]">
+        <h1 className="text-2xl font-semibold tracking-tight text-neutral-950 dark:text-white">
           Your Freelance Profile & Draft Defaults
         </h1>
-        <p className="mt-1 text-sm text-neutral-500">
+        <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
           Used to calibrate question tone and identify scope gaps across every project brief.
         </p>
 
         <div className="mt-6 space-y-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-neutral-700">Name</label>
+              <label className="mb-1.5 block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+                Name
+              </label>
               <input
                 type="text"
                 value={draft.name}
                 onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))}
-                className="h-11 w-full rounded-2xl border border-black/[0.08] bg-neutral-50/70 px-4 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-[#3291FF]"
+                className="h-11 w-full rounded-2xl border border-black/[0.08] bg-neutral-50/70 px-4 text-sm text-neutral-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#3291FF] dark:border-white/10 dark:bg-white/[0.05] dark:text-white dark:focus:bg-white/[0.08]"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-neutral-700">Studio</label>
+              <label className="mb-1.5 block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+                Studio
+              </label>
               <input
                 type="text"
                 value={draft.studioName}
                 onChange={(e) => setDraft((p) => ({ ...p, studioName: e.target.value }))}
-                className="h-11 w-full rounded-2xl border border-black/[0.08] bg-neutral-50/70 px-4 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-[#3291FF]"
+                className="h-11 w-full rounded-2xl border border-black/[0.08] bg-neutral-50/70 px-4 text-sm text-neutral-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#3291FF] dark:border-white/10 dark:bg-white/[0.05] dark:text-white dark:focus:bg-white/[0.08]"
               />
             </div>
           </div>
@@ -107,12 +113,14 @@ export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
           />
 
           <div>
-            <p className="mb-2.5 text-sm font-medium text-neutral-900">Services Offered</p>
+            <p className="mb-2.5 text-sm font-medium text-neutral-900 dark:text-neutral-100">
+              Services Offered
+            </p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {SERVICES_POOL.map((s) => (
                 <div
                   key={s}
-                  className="rounded-2xl border border-black/[0.06] bg-neutral-50/60 px-3.5 py-2.5"
+                  className="rounded-2xl border border-black/[0.06] bg-neutral-50/60 px-3.5 py-2.5 dark:border-white/10 dark:bg-white/[0.04]"
                 >
                   <Checkbox
                     size="sm"
@@ -127,7 +135,9 @@ export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
 
           <div className="flex flex-col gap-5">
             <div>
-              <p className="mb-2 text-sm font-medium text-neutral-900">Typical Clients</p>
+              <p className="mb-2 text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                Typical Clients
+              </p>
               <GlassTabs
                 aria-label="Typical clients"
                 size="sm"
@@ -142,7 +152,9 @@ export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
               />
             </div>
             <div>
-              <p className="mb-2 text-sm font-medium text-neutral-900">Draft Tone</p>
+              <p className="mb-2 text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                Draft Tone
+              </p>
               <GlassTabs
                 aria-label="Draft tone"
                 size="sm"
@@ -157,11 +169,11 @@ export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
             </div>
           </div>
 
-          <div className="flex justify-end border-t border-black/[0.06] pt-5">
+          <div className="flex justify-end border-t border-black/[0.06] pt-5 dark:border-white/[0.08]">
             <GlassButton
               size="lg"
               material="tinted"
-              className="bg-neutral-950 text-white"
+              className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
               icon={<HugeiconsIcon icon={CheckmarkCircle02Icon} />}
               iconPosition="start"
               disabled={saving}

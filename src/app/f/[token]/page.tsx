@@ -4,7 +4,7 @@ import { Suspense } from 'react'
 import { ClientForm } from './client-form'
 
 export const metadata: Metadata = {
-  title: 'Project questions · BriefReady',
+  title: 'Project questions · Clarifi',
   description: 'Answer a few questions so your freelancer can confirm the project scope.',
   robots: { index: false, follow: false },
 }

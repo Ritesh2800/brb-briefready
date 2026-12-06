@@ -7,28 +7,110 @@
 }
 
 @layer base {
+  :root {
+    --br-bg: #fbfbfc;
+    --br-surface: #ffffff;
+    --br-muted: #f4f4f6;
+    --br-fg: #0b0b0c;
+    --br-border: rgba(10, 10, 12, 0.07);
+    --br-cursor-glow: rgba(14, 165, 233, 0.022);
+    --br-card-shadow:
+      0 1px 2px rgba(10, 10, 12, 0.03),
+      0 8px 24px -10px rgba(10, 10, 12, 0.06);
+    --br-card-shadow-lg:
+      0 2px 4px rgba(10, 10, 12, 0.035),
+      0 16px 36px -16px rgba(10, 10, 12, 0.08);
+  }
+
+  [data-theme="dark"] {
+    --br-bg: #08090a;
+    --br-surface: #0d0e10;
+    --br-muted: #131416;
+    --br-fg: #f4f4f5;
+    --br-border: rgba(255, 255, 255, 0.09);
+    --br-cursor-glow: rgba(224, 242, 254, 0.018);
+    --br-card-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.4),
+      0 12px 28px -12px rgba(0, 0, 0, 0.55);
+    --br-card-shadow-lg:
+      0 4px 12px rgba(0, 0, 0, 0.5),
+      0 20px 44px -16px rgba(0, 0, 0, 0.65);
+  }
+
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    background-color: #ffffff;
-    color: #0a0a0b;
+    background-color: var(--br-bg);
+    color: var(--br-fg);
+    overflow-x: clip;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(120, 120, 130, 0.24) transparent;
   }
 
   body {
     min-height: 100dvh;
-    background-color: #ffffff;
-    color: #0a0a0b;
+    background-color: var(--br-bg);
+    color: var(--br-fg);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    overflow-x: hidden;
+    overflow-x: clip;
   }
+
+  html::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  html::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  html::-webkit-scrollbar-thumb {
+    background: rgba(120, 120, 130, 0.24);
+    border-radius: 999px;
+  }
+  html::-webkit-scrollbar-thumb:hover {
+    background: rgba(120, 120, 130, 0.42);
+  }
+  [data-theme="dark"]::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.18);
+  }
+  [data-theme="dark"]::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.34);
+  }
+}
+
+/* Soft gallery shadow helpers */
+.br-card-shadow {
+  box-shadow: var(--br-card-shadow);
+}
+.br-card-shadow-lg {
+  box-shadow: var(--br-card-shadow-lg);
 }
 
 /* Subtle editorial micro-grid for clear glass refraction */
 .bg-glass-grid {
   background-image:
-    linear-gradient(to right, rgba(10, 10, 11, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(10, 10, 11, 0.045) 1px, transparent 1px);
+    linear-gradient(to right, rgba(10, 10, 11, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(10, 10, 11, 0.04) 1px, transparent 1px);
   background-size: 40px 40px;
+}
+
+[data-theme="dark"] .bg-glass-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+}
+
+/* Cursor-spotlight grid lines: softly revealed in a whisper-light radius around the pointer */
+.bg-glass-grid-spotlight {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.055) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+[data-theme="dark"] .bg-glass-grid-spotlight {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
 }
 
 /* Custom slim scrollbar for panels */
@@ -40,11 +122,11 @@
   background: transparent;
 }
 .panel-scroll::-webkit-scrollbar-thumb {
-  background: rgba(10, 10, 11, 0.12);
+  background: rgba(120, 120, 130, 0.22);
   border-radius: 999px;
 }
 .panel-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(10, 10, 11, 0.24);
+  background: rgba(120, 120, 130, 0.38);
 }
 
 @media (prefers-reduced-motion: reduce) {

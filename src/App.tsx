@@ -5,7 +5,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AuthOnboarding } from '@/components/AuthOnboarding'
 import { BriefComposer } from '@/components/BriefComposer'
 import { ClientFormPreviewDialog } from '@/components/ClientFormPreviewDialog'
+import { CursorGridBackdrop } from '@/components/CursorGridBackdrop'
 import { EditableDraftSection } from '@/components/EditableDraftSection'
+import { FloatingReplyDock } from '@/components/FloatingReplyDock'
 import { HistoryGalleryView } from '@/components/HistoryGalleryView'
 import { HistorySidebar } from '@/components/HistorySidebar'
 import { GlassStyles } from '@/components/liquid-glass'
@@ -24,7 +26,15 @@ import {
 } from '@/lib/authApi'
 import * as api from '@/lib/briefsApi'
 import type { BriefPatch } from '@/lib/briefsApi'
-import type { BriefAttachment, BriefProject, FreelancerProfile, GuidedAnswers } from '@/types/brief'
+import { syncReviewItemMove } from '@/lib/reviewMoves'
+import { applyDomTheme, THEME_STORAGE_KEY, type ThemeMode } from '@/lib/themeSweep'
+import type {
+  BriefAttachment,
+  BriefItemStatus,
+  BriefProject,
+  FreelancerProfile,
+  GuidedAnswers,
+} from '@/types/brief'
 
 type AuthStatus = 'loading' | 'signed-out' | 'signed-in'
 
@@ -39,6 +49,13 @@ function isEmptyDraft(p: BriefProject) {
 }
 
 export function App() {
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light'
+    } catch {
+      return 'light'
+    }
+  })
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading')
   const [userId, setUserId] = useState<string | null>(null)
   const [profile, setProfile] = useState<FreelancerProfile>(DEFAULT_PROFILE)
@@ -90,6 +107,12 @@ export function App() {
 
   const isAuthenticated = authStatus === 'signed-in' && profile.onboarded
 
+  // Keep the DOM theme in sync: Login / Signup / Onboarding always use the light theme,
+  // the workspace uses the freelancer's chosen Light / Dark theme.
+  useEffect(() => {
+    applyDomTheme(isAuthenticated ? theme : 'light', { persist: false })
+  }, [theme, isAuthenticated])
+
   // Load the freelancer's briefs once they are signed in and onboarded.
   const loadBriefs = useCallback(async () => {
     setBriefsStatus('loading')
@@ -123,7 +146,7 @@ export function App() {
     }
   }, [authStatus, profile.onboarded])
 
-  // Track window scroll to morph BriefReady -> brb in the floating pill navbar
+  // Track window scroll to shrink the Clarifi wordmark into the hexagon logo
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 36)
     onScroll()
@@ -215,6 +238,7 @@ export function App() {
 
   const handleCompleteOnboarding = (nextProfile: FreelancerProfile) => {
     setProfile({ ...nextProfile, onboarded: true })
+    applyDomTheme(theme, { persist: false })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -339,6 +363,12 @@ export function App() {
     )
   }
 
+  const handleMoveReviewItem = (itemId: string, targetStatus: BriefItemStatus) => {
+    const synced = syncReviewItemMove(activeProject, itemId, targetStatus)
+    if (synced.reviewItems === activeProject.reviewItems) return
+    patchProject(activeProject.id, synced, synced, true)
+  }
+
   const handleSubmitFollowUp = async (body: { replyText: string } | { submissionId: string }) => {
     const id = activeProject.id
     await flushPatch(id)
@@ -459,7 +489,7 @@ export function App() {
   const handleNavigate = (route: NavRoute) => {
     if (route === 'form-preview') {
       if (!activeProject || activeProject.stage === 'composer') {
-        toast.info('Analyze a brief first to get its client form')
+        toast.error('Analyze a brief first to get its client form')
         return
       }
       setFormPreviewOpen(true)
@@ -490,25 +520,46 @@ export function App() {
   )
 
   const workspaceReady = Boolean(isAuthenticated && briefsStatus === 'ready' && activeProject)
+  const showFloatingReplyDock = workspaceReady && activeRoute === 'workspace' && activeProject.stage === 'split-review'
 
   return (
-    <div className="min-h-dvh bg-white text-neutral-950">
+    <div className="relative z-0 min-h-dvh overflow-x-clip bg-[var(--br-bg)] text-[var(--br-fg)]">
       <GlassStyles />
-      <GlassToaster side="bottom" align="end" title="BriefReady Activity" />
+      {/* Alert box positioned top-right; sits cleanly below navbar on <1280px and softens dark-mode edges */}
+      <GlassToaster
+        side="top"
+        align="end"
+        offset={16}
+        tint={theme === 'dark' ? 0.84 : 0.78}
+        blur={12}
+        optics={{
+          refraction: 0.4,
+          bendDepth: 0.35,
+          shadow: 0.14,
+          borderAlpha: 0.14,
+          dark: { tintColor: '#0d0e10', borderAlpha: 0.18 },
+        }}
+        className="translate-y-[56px] xl:translate-y-0"
+        title="Clarifi Alerts"
+      />
 
       <Navbar
         isAuthenticated={isAuthenticated}
         scrolled={scrolled}
+        theme={theme}
         activeRoute={activeRoute}
         sidebarOpen={sidebarOpen}
         profile={profile}
         activeProjectTitle={workspaceReady ? activeProject.title : undefined}
         activeIteration={workspaceReady ? activeProject.iteration : undefined}
+        onChangeTheme={setTheme}
         onNavigate={handleNavigate}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
         onNewBrief={() => void handleNewBrief()}
         onSignOut={() => void handleSignOut()}
       />
+
+      {isAuthenticated && <CursorGridBackdrop />}
 
       {authStatus === 'loading' ? (
         centerNote('Checking your session…')
@@ -543,9 +594,9 @@ export function App() {
         />
       ) : (
         <div className="flex min-h-dvh w-full">
-          {/* Left Sticky Chat History Sidebar on desktop (slide-over drawer below lg) */}
           <HistorySidebar
             open={sidebarOpen}
+            theme={theme}
             projects={projects}
             activeId={activeProject.id}
             onSelectProject={(id) => {
@@ -565,7 +616,6 @@ export function App() {
             onDeleteProject={(id) => void handleDeleteProject(id)}
           />
 
-          {/* Main Workspace Canvas */}
           <main className="min-w-0 flex-1">
             {activeProject.stage === 'composer' ? (
               <BriefComposer
@@ -582,18 +632,13 @@ export function App() {
                 onAnalyzed={handleAnalyzed}
               />
             ) : (
-              <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-7 px-4 pt-24 pb-20 sm:px-8">
-                {/* Ambient subtle grid behind split cards so GlassCard rim refraction shines */}
-                <div
-                  aria-hidden
-                  className="pointer-events-none fixed inset-0 -z-10 bg-glass-grid opacity-55 [mask-image:radial-gradient(ellipse_75%_60%_at_55%_25%,#000_25%,transparent_85%)]"
-                />
-
+              <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-24 pb-28 sm:px-8">
                 <SplitReviewStage
                   key={`${activeProject.id}-${splitPulseKey}`}
                   project={activeProject}
                   splitPulseKey={splitPulseKey}
                   onReanalyzeText={(text) => void handleReanalyzeOriginal(text)}
+                  onMoveReviewItem={handleMoveReviewItem}
                   onReplaySplit={() => setSplitPulseKey((k) => k + 1)}
                 />
 
@@ -603,16 +648,21 @@ export function App() {
                   onOpenFormPreview={() => handleNavigate('form-preview')}
                 />
 
-                <ProjectTrackersSection
-                  project={activeProject}
-                  onToggleTodo={handleToggleTodo}
-                  onSubmitFollowUp={(replyText) => handleSubmitFollowUp({ replyText })}
-                  onOpenFormPreview={() => handleNavigate('form-preview')}
-                />
+                <ProjectTrackersSection project={activeProject} onToggleTodo={handleToggleTodo} />
               </div>
             )}
           </main>
         </div>
+      )}
+
+      {showFloatingReplyDock && (
+        <FloatingReplyDock
+          project={activeProject}
+          sidebarOpen={sidebarOpen}
+          theme={theme}
+          onSubmitFollowUp={(replyText) => handleSubmitFollowUp({ replyText })}
+          onOpenFormPreview={() => handleNavigate('form-preview')}
+        />
       )}
 
       {workspaceReady && activeProject.stage === 'split-review' && (
