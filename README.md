@@ -41,12 +41,32 @@ A web application that helps freelancers turn unclear or incomplete client proje
 ---
 
 ## Tech Stack
-- **Frontend:** `[TBD]`
-- **Backend / Database:** `[TBD]`
-- **AI / APIs:** `[TBD]`
+- **Frontend:** Next.js 16 (App Router) + React 19 + TypeScript, Tailwind CSS v4
+- **Backend / Database:** Next.js Route Handlers, Supabase (Postgres, Auth with Google + GitHub OAuth, Row-Level Security), Zod validation
+- **AI / APIs:** OpenRouter (structured extraction), planned
+- **Hosting:** Vercel (planned)
+
+## Backend Setup (auth)
+
+```bash
+npm install
+cp .env.example .env.local   # fill NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+npm run dev                  # http://localhost:3000
+```
+
+| Route | Purpose |
+| --- | --- |
+| `GET /auth/login?provider=google\|github&next=/path` | Start Google / GitHub sign-in (PKCE) |
+| `GET /auth/callback` | OAuth return; new users go to `/onboarding`, errors to `/?auth_error=...` |
+| `POST /auth/signout` | Sign out |
+| `GET /api/me` | Current user + profile (401 if signed out) |
+| `PATCH /api/profile` | Update `full_name`, `avatar_url`, `onboarding`, `onboarding_completed` |
+
+Database schema lives in `supabase/migrations/` (apply with `npx supabase db push --remote`).
+`public.profiles` gets one row per signed-up user via a trigger; RLS limits each user to their own row.
 
 
 
 ## Team & Disclosures
 - **Team Members:** `[Add names & roles]`
-- **External Tools / AI Disclosures:** `[To be updated during the build window]`
+- **External Tools / AI Disclosures:** Project scaffolded with `create-next-app`. Supabase CLI used for project setup and migrations. AI coding assistance used for backend auth scaffolding.
