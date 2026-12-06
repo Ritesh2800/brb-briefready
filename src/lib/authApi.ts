@@ -1,0 +1,135 @@
+// Client-side helpers for the auth backend (src/app/auth/*, src/app/api/*).
+// The session lives in an HTTP-only-style Supabase cookie set by /auth/callback,
+// so the browser only needs same-origin fetches; no tokens are handled here.
+
+import type { Discipline, DraftTone, FreelancerProfile, TypicalClient } from '@/types/brief'
+
+export type OAuthProvider = 'google' | 'github'
+
+/** Shape of `public.profiles` as returned by GET /api/me and PATCH /api/profile. */
+export interface DbProfile {
+  id: string
+  email: string | null
+  full_name: string | null
+  avatar_url: string | null
+  provider: string | null
+  onboarding: Record<string, unknown>
+  onboarding_completed: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface MeResponse {
+  user: {
+    id: string
+    email?: string
+    provider?: string
+    providers?: string[]
+    created_at: string
+  }
+  profile: DbProfile | null
+}
+
+/** Onboarding answers stored in `profiles.onboarding` (jsonb). */
+export interface OnboardingAnswers {
+  studioName: string
+  discipline: Discipline
+  services: string[]
+  typicalClient: TypicalClient
+  tone: DraftTone
+}
+
+export const DEFAULT_PROFILE: FreelancerProfile = {
+  name: '',
+  email: '',
+  studioName: '',
+  discipline: 'Product & UI/UX Design',
+  services: ['Marketing Websites', 'Web / SaaS UI'],
+  typicalClient: 'Startups',
+  tone: 'Consultative',
+  onboarded: false,
+}
+
+/** URL that starts the Google / GitHub OAuth flow (server-side PKCE). */
+export function loginUrl(provider: OAuthProvider, next = '/') {
+  return `/auth/login?provider=${provider}&next=${encodeURIComponent(next)}`
+}
+
+/** Current user + profile, or null when signed out. Throws on other errors. */
+export async function fetchMe(): Promise<MeResponse | null> {
+  const res = await fetch('/api/me', { cache: 'no-store', credentials: 'same-origin' })
+  if (res.status === 401) return null
+  if (!res.ok) throw new Error(`Could not load your account (${res.status})`)
+  return (await res.json()) as MeResponse
+}
+
+export async function updateProfile(patch: {
+  full_name?: string
+  avatar_url?: string
+  onboarding?: OnboardingAnswers
+  onboarding_completed?: boolean
+}): Promise<DbProfile> {
+  const res = await fetch('/api/profile', {
+    method: 'PATCH',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+  if (res.status === 401) throw new Error('Your session expired. Please sign in again.')
+  if (!res.ok) throw new Error(`Could not save your profile (${res.status})`)
+  const data = (await res.json()) as { profile: DbProfile }
+  return data.profile
+}
+
+export async function signOut(): Promise<void> {
+  await fetch('/auth/signout', { method: 'POST', credentials: 'same-origin', redirect: 'manual' })
+}
+
+function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback
+}
+
+const DISCIPLINES: readonly Discipline[] = [
+  'Product & UI/UX Design',
+  'Full-Stack Web Development',
+  'Brand Identity & Visual Design',
+  'No-Code / Webflow & Framer',
+  'Copywriting & Content Strategy',
+]
+const CLIENTS: readonly TypicalClient[] = ['Startups', 'Agencies', 'SMBs', 'Enterprise']
+const TONES: readonly DraftTone[] = ['Warm', 'Concise', 'Consultative']
+
+/** Map the server profile onto the UI's FreelancerProfile. */
+export function toFreelancerProfile(me: MeResponse): FreelancerProfile {
+  const p = me.profile
+  const o = (p?.onboarding ?? {}) as Partial<Record<keyof OnboardingAnswers, unknown>>
+  const services = Array.isArray(o.services)
+    ? o.services.filter((s): s is string => typeof s === 'string')
+    : DEFAULT_PROFILE.services
+  return {
+    name: p?.full_name ?? '',
+    email: p?.email ?? me.user.email ?? '',
+    studioName: typeof o.studioName === 'string' ? o.studioName : '',
+    discipline: pick(o.discipline, DISCIPLINES, DEFAULT_PROFILE.discipline),
+    services: services.length ? services : DEFAULT_PROFILE.services,
+    typicalClient: pick(o.typicalClient, CLIENTS, DEFAULT_PROFILE.typicalClient),
+    tone: pick(o.tone, TONES, DEFAULT_PROFILE.tone),
+    onboarded: Boolean(p?.onboarding_completed),
+  }
+}
+
+/** Build the PATCH /api/profile body for a UI profile. */
+export function toProfilePatch(profile: FreelancerProfile) {
+  const fullName = profile.name.trim()
+  return {
+    ...(fullName ? { full_name: fullName } : {}),
+    onboarding: {
+      studioName: profile.studioName.trim(),
+      discipline: profile.discipline,
+      services: profile.services,
+      typicalClient: profile.typicalClient,
+      tone: profile.tone,
+    },
+    onboarding_completed: true,
+  }
+}

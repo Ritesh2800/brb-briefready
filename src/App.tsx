@@ -1,3 +1,5 @@
+'use client'
+
 import { useEffect, useState } from 'react'
 
 import { AuthOnboarding } from '@/components/AuthOnboarding'
@@ -13,24 +15,36 @@ import { ProfileView } from '@/components/ProfileView'
 import { ProjectTrackersSection } from '@/components/ProjectTrackersSection'
 import { SplitReviewStage } from '@/components/SplitReviewStage'
 import {
+  DEFAULT_PROFILE,
+  fetchMe,
+  signOut,
+  toFreelancerProfile,
+  toProfilePatch,
+  updateProfile,
+} from '@/lib/authApi'
+import {
   analyzeClientRequest,
   createInitialSeedProjects,
   DEFAULT_GUIDED_ANSWERS,
 } from '@/lib/briefEngine'
 import type { BriefAttachment, BriefProject, FreelancerProfile, GuidedAnswers } from '@/types/brief'
 
-const STORAGE_PROFILE_KEY = 'briefready_profile_v1'
-const STORAGE_PROJECTS_KEY = 'briefready_projects_v1'
+// Projects are still stored in the browser (no projects API yet), scoped per signed-in user.
+const STORAGE_PROJECTS_PREFIX = 'briefready_projects_v1'
 
-const DEFAULT_PROFILE: FreelancerProfile = {
-  name: '',
-  email: '',
-  studioName: '',
-  discipline: 'Product & UI/UX Design',
-  services: ['Marketing Websites', 'Web / SaaS UI'],
-  typicalClient: 'Startups',
-  tone: 'Consultative',
-  onboarded: false,
+type AuthStatus = 'loading' | 'signed-out' | 'signed-in'
+
+function loadProjects(userId: string): BriefProject[] {
+  try {
+    const saved = localStorage.getItem(`${STORAGE_PROJECTS_PREFIX}:${userId}`)
+    if (saved) {
+      const parsed = JSON.parse(saved) as BriefProject[]
+      if (parsed.length > 0) return parsed
+    }
+  } catch {
+    // ignore
+  }
+  return [createEmptyComposerProject(), ...createInitialSeedProjects(DEFAULT_PROFILE)]
 }
 
 function createEmptyComposerProject(): BriefProject {
@@ -57,28 +71,11 @@ function createEmptyComposerProject(): BriefProject {
 }
 
 export function App() {
-  const [profile, setProfile] = useState<FreelancerProfile>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_PROFILE_KEY)
-      return saved ? (JSON.parse(saved) as FreelancerProfile) : DEFAULT_PROFILE
-    } catch {
-      return DEFAULT_PROFILE
-    }
-  })
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('loading')
+  const [userId, setUserId] = useState<string | null>(null)
+  const [profile, setProfile] = useState<FreelancerProfile>(DEFAULT_PROFILE)
 
-  const [projects, setProjects] = useState<BriefProject[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_PROJECTS_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved) as BriefProject[]
-        if (parsed.length > 0) return parsed
-      }
-    } catch {
-      // ignore
-    }
-    const fresh = createEmptyComposerProject()
-    return [fresh, ...createInitialSeedProjects(DEFAULT_PROFILE)]
-  })
+  const [projects, setProjects] = useState<BriefProject[]>(() => [createEmptyComposerProject()])
 
   const [activeId, setActiveId] = useState<string>(() => projects[0]?.id ?? '')
   const [sidebarOpen, setSidebarOpen] = useState(() =>
@@ -89,22 +86,59 @@ export function App() {
   const [splitPulseKey, setSplitPulseKey] = useState(1)
   const [formPreviewOpen, setFormPreviewOpen] = useState(false)
 
-  // Persist locally so sessions stay intact across reloads (pure frontend)
+  // Load the signed-in user + profile from the auth backend (Supabase session cookie).
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile))
-    } catch {
-      // ignore
+    // Surface OAuth errors passed back by /auth/callback (?auth_error=...), then clean the URL.
+    const url = new URL(window.location.href)
+    const authError = url.searchParams.get('auth_error')
+    if (authError) {
+      toast.error('Sign-in failed', { description: authError })
+      url.searchParams.delete('auth_error')
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash)
     }
-  }, [profile])
 
+    let cancelled = false
+    fetchMe().then(
+      (me) => {
+        if (cancelled) return
+        if (!me) {
+          setAuthStatus('signed-out')
+          return
+        }
+        const nextProjects = loadProjects(me.user.id)
+        setUserId(me.user.id)
+        setProfile(toFreelancerProfile(me))
+        setProjects(nextProjects)
+        setActiveId(nextProjects[0].id)
+        setAuthStatus('signed-in')
+      },
+      (error: unknown) => {
+        if (cancelled) return
+        setAuthStatus('signed-out')
+        toast.error(error instanceof Error ? error.message : 'Could not reach the server')
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Persist projects locally per user so sessions stay intact across reloads.
   useEffect(() => {
+    if (!userId) return
     try {
-      localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(projects))
+      localStorage.setItem(`${STORAGE_PROJECTS_PREFIX}:${userId}`, JSON.stringify(projects))
     } catch {
       // ignore
     }
-  }, [projects])
+  }, [projects, userId])
+
+  // /onboarding is where /auth/callback sends new users; move to / once onboarding is done.
+  useEffect(() => {
+    if (authStatus === 'signed-in' && profile.onboarded && window.location.pathname === '/onboarding') {
+      window.history.replaceState(null, '', '/')
+    }
+  }, [authStatus, profile.onboarded])
 
   // Track window scroll to morph BriefReady -> brb in the floating pill navbar
   useEffect(() => {
@@ -122,10 +156,42 @@ export function App() {
     setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? updater(p) : p)))
   }
 
+  const saveProfile = async (nextProfile: FreelancerProfile) => {
+    const saved = await updateProfile(toProfilePatch(nextProfile))
+    return { ...nextProfile, name: saved.full_name ?? nextProfile.name, onboarded: saved.onboarding_completed }
+  }
+
   const handleCompleteOnboarding = (nextProfile: FreelancerProfile) => {
-    setProfile(nextProfile)
+    setProfile({ ...nextProfile, onboarded: true })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+
+  const handleSaveProfile = async (nextProfile: FreelancerProfile) => {
+    try {
+      setProfile(await saveProfile(nextProfile))
+      toast.success('Profile preferences updated')
+      return true
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save your profile')
+      return false
+    }
+  }
+
+  const handleSignOut = async () => {
+    try {
+      await signOut()
+    } finally {
+      setUserId(null)
+      setProfile(DEFAULT_PROFILE)
+      setProjects([createEmptyComposerProject()])
+      setActiveRoute('workspace')
+      setAuthStatus('signed-out')
+      if (window.location.pathname !== '/') window.history.replaceState(null, '', '/')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
+
+  const isAuthenticated = authStatus === 'signed-in' && profile.onboarded
 
   const handleNewBrief = () => {
     const fresh = createEmptyComposerProject()
@@ -305,29 +371,38 @@ export function App() {
       <GlassToaster side="bottom" align="end" title="BriefReady Activity" />
 
       <Navbar
-        isAuthenticated={profile.onboarded}
+        isAuthenticated={isAuthenticated}
         scrolled={scrolled}
         activeRoute={activeRoute}
         sidebarOpen={sidebarOpen}
         profile={profile}
-        activeProjectTitle={profile.onboarded ? activeProject?.title : undefined}
-        activeIteration={profile.onboarded ? activeProject?.iteration : undefined}
+        activeProjectTitle={isAuthenticated ? activeProject?.title : undefined}
+        activeIteration={isAuthenticated ? activeProject?.iteration : undefined}
         onNavigate={handleNavigate}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
         onNewBrief={handleNewBrief}
-        onSignOut={() => {
-          setProfile((prev) => ({ ...prev, onboarded: false }))
-          setActiveRoute('workspace')
-          window.scrollTo({ top: 0, behavior: 'smooth' })
-        }}
+        onSignOut={() => void handleSignOut()}
       />
 
-      {!profile.onboarded ? (
-        <AuthOnboarding initialProfile={profile} onComplete={handleCompleteOnboarding} />
+      {authStatus === 'loading' ? (
+        <div className="flex min-h-dvh items-center justify-center" aria-busy="true">
+          <span className="font-mono text-xs text-neutral-400">Checking your session…</span>
+        </div>
+      ) : !isAuthenticated ? (
+        <AuthOnboarding
+          key={`${authStatus}-${userId ?? 'anon'}`}
+          step={authStatus === 'signed-in' ? 'onboarding' : 'auth'}
+          initialProfile={profile}
+          onSaveOnboarding={async (next) => {
+            await saveProfile(next)
+          }}
+          onComplete={handleCompleteOnboarding}
+          onSignOut={() => void handleSignOut()}
+        />
       ) : activeRoute === 'profile' ? (
         <ProfileView
           profile={profile}
-          onSave={setProfile}
+          onSave={handleSaveProfile}
           onBack={() => setActiveRoute('workspace')}
         />
       ) : activeRoute === 'history' ? (
@@ -420,7 +495,7 @@ export function App() {
         </div>
       )}
 
-      {profile.onboarded && activeProject && (
+      {isAuthenticated && activeProject && (
         <ClientFormPreviewDialog
           open={formPreviewOpen}
           onOpenChange={setFormPreviewOpen}

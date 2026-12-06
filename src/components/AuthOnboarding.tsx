@@ -1,24 +1,32 @@
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
-  ArrowLeft02Icon,
-  LockPasswordIcon,
-  Mail01Icon,
+  GithubIcon,
+  GoogleIcon,
+  Logout02Icon,
   SparklesIcon,
   UserIcon,
 } from '@hugeicons/core-free-icons'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 
 import { GlassActionButton, GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { GlassInput, GlassInputError } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { toast } from '@/components/liquid-glass/glass-toast'
+import { loginUrl, type OAuthProvider } from '@/lib/authApi'
 import type { Discipline, DraftTone, FreelancerProfile, TypicalClient } from '@/types/brief'
 
 interface AuthOnboardingProps {
+  /** 'auth' = signed out (show Google / GitHub sign-in); 'onboarding' = signed in, questions not answered yet. */
+  step: 'auth' | 'onboarding'
   initialProfile: FreelancerProfile
+  /** Persists the onboarding answers (PATCH /api/profile). Rejects on failure. */
+  onSaveOnboarding: (profile: FreelancerProfile) => Promise<void>
+  /** Called after a successful save, inside the page sweep. */
   onComplete: (profile: FreelancerProfile) => void
+  onSignOut: () => void
 }
 
 const DISCIPLINES: { value: Discipline; label: string }[] = [
@@ -42,13 +50,17 @@ const SERVICES_POOL = [
 
 const SWEEP_WHITE = ['#0a0a0b', '#3f3f46', '#a1a1aa', '#f4f4f5']
 
-export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingProps) {
+export function AuthOnboarding({
+  step,
+  initialProfile,
+  onSaveOnboarding,
+  onComplete,
+  onSignOut,
+}: AuthOnboardingProps) {
   const [authMode, setAuthMode] = useState<'signup' | 'login'>('signup')
-  const [step, setStep] = useState<'auth' | 'onboarding'>('auth')
+  const [redirecting, setRedirecting] = useState<OAuthProvider | null>(null)
 
   const [name, setName] = useState(initialProfile.name || '')
-  const [email, setEmail] = useState(initialProfile.email || '')
-  const [password, setPassword] = useState('')
   const [studioName, setStudioName] = useState(initialProfile.studioName || '')
 
   const [discipline, setDiscipline] = useState<Discipline>(initialProfile.discipline)
@@ -56,20 +68,9 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
   const [typicalClient, setTypicalClient] = useState<TypicalClient>(initialProfile.typicalClient)
   const [tone, setTone] = useState<DraftTone>(initialProfile.tone)
 
-  const handleAuthSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (!e.currentTarget.checkValidity()) return
-    if (authMode === 'login') {
-      onComplete({
-        ...initialProfile,
-        name: name.trim() || 'Alex Rivera',
-        email: email.trim() || 'alex@riverastudio.co',
-        studioName: studioName.trim() || 'Rivera Studio',
-        onboarded: true,
-      })
-      return
-    }
-    setStep('onboarding')
+  const startOAuth = (provider: OAuthProvider) => {
+    setRedirecting(provider)
+    window.location.assign(loginUrl(provider, '/'))
   }
 
   const toggleService = (service: string, checked: boolean) => {
@@ -78,20 +79,16 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
     )
   }
 
-  const handleQuickDemo = () => {
-    onComplete({
-      name: 'Alex Rivera',
-      email: 'alex@riverastudio.co',
-      studioName: 'Rivera Digital',
-      discipline: 'Product & UI/UX Design',
-      services: ['Marketing Websites', 'Web / SaaS UI', 'Design Systems'],
-      typicalClient: 'Startups',
-      tone: 'Consultative',
-      onboarded: true,
-    })
-  }
-
-  const waitShort = () => new Promise<void>((resolve) => setTimeout(resolve, 420))
+  const buildProfile = (): FreelancerProfile => ({
+    name: name.trim(),
+    email: initialProfile.email,
+    studioName: studioName.trim() || name.trim(),
+    discipline,
+    services: services.length ? services : ['Marketing Websites'],
+    typicalClient,
+    tone,
+    onboarded: true,
+  })
 
   return (
     <div className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-white px-4 pt-20 pb-12">
@@ -131,7 +128,7 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                 </div>
               </div>
 
-              <div className="mt-6 flex items-center justify-between gap-4">
+              <div className="mt-6">
                 <GlassTabs
                   aria-label="Authentication mode"
                   size="md"
@@ -142,97 +139,43 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                     { value: 'login', label: 'Log in' },
                   ]}
                 />
+              </div>
 
-                <GlassButton size="md" type="button" onClick={handleQuickDemo}>
-                  Quick demo entry
+              <div className="mt-7 flex flex-col gap-3">
+                <GlassButton
+                  type="button"
+                  size="lg"
+                  material="tinted"
+                  className="w-full bg-neutral-950 text-white"
+                  icon={<HugeiconsIcon icon={GoogleIcon} />}
+                  iconPosition="start"
+                  disabled={redirecting !== null}
+                  onClick={() => startOAuth('google')}
+                >
+                  {redirecting === 'google'
+                    ? 'Redirecting to Google…'
+                    : `${authMode === 'signup' ? 'Sign up' : 'Log in'} with Google`}
+                </GlassButton>
+                <GlassButton
+                  type="button"
+                  size="lg"
+                  className="w-full"
+                  icon={<HugeiconsIcon icon={GithubIcon} />}
+                  iconPosition="start"
+                  disabled={redirecting !== null}
+                  onClick={() => startOAuth('github')}
+                >
+                  {redirecting === 'github'
+                    ? 'Redirecting to GitHub…'
+                    : `${authMode === 'signup' ? 'Sign up' : 'Log in'} with GitHub`}
                 </GlassButton>
               </div>
 
-              <form onSubmit={handleAuthSubmit} noValidate className="mt-7 flex flex-col gap-5">
-                {authMode === 'signup' && (
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field name="name" className="relative">
-                      <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-700">
-                        Your name
-                      </FieldLabel>
-                      <GlassInput
-                        size="lg"
-                        required
-                        placeholder="Alex Rivera"
-                        value={name}
-                        onValueChange={(v) => setName(String(v))}
-                        start={<HugeiconsIcon icon={UserIcon} />}
-                        className="w-full"
-                      />
-                      <GlassInputError match="valueMissing">Enter your name.</GlassInputError>
-                    </Field>
-
-                    <Field name="studio" className="relative">
-                      <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-700">
-                        Studio / Brand (optional)
-                      </FieldLabel>
-                      <GlassInput
-                        size="lg"
-                        placeholder="Rivera Studio"
-                        value={studioName}
-                        onValueChange={(v) => setStudioName(String(v))}
-                        className="w-full"
-                      />
-                    </Field>
-                  </div>
-                )}
-
-                <Field name="email" className="relative">
-                  <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-700">
-                    Work email
-                  </FieldLabel>
-                  <GlassInput
-                    size="lg"
-                    type="email"
-                    required
-                    placeholder="alex@studio.co"
-                    value={email}
-                    onValueChange={(v) => setEmail(String(v))}
-                    start={<HugeiconsIcon icon={Mail01Icon} />}
-                    className="w-full"
-                  />
-                  <GlassInputError match="valueMissing">Enter your email address.</GlassInputError>
-                  <GlassInputError match="typeMismatch">Enter a valid email address.</GlassInputError>
-                </Field>
-
-                <Field name="password" className="relative">
-                  <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-700">
-                    Password
-                  </FieldLabel>
-                  <GlassInput
-                    size="lg"
-                    type="password"
-                    required
-                    placeholder="••••••••"
-                    value={password}
-                    onValueChange={(v) => setPassword(String(v))}
-                    start={<HugeiconsIcon icon={LockPasswordIcon} />}
-                    className="w-full"
-                  />
-                  <GlassInputError match="valueMissing">Enter a password.</GlassInputError>
-                </Field>
-
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-neutral-500">
-                    {authMode === 'signup'
-                      ? 'Next: 3 quick questions to tailor your AI draft tone.'
-                      : 'Frontend prototype — no backend required.'}
-                  </p>
-                  <GlassButton
-                    type="submit"
-                    size="lg"
-                    material="tinted"
-                    className="bg-neutral-950 text-white"
-                  >
-                    {authMode === 'signup' ? 'Continue to setup' : 'Log in'}
-                  </GlassButton>
-                </div>
-              </form>
+              <p className="mt-5 text-xs leading-relaxed text-neutral-500">
+                {authMode === 'signup'
+                  ? 'New here? After signing in you will answer 4 quick questions to tailor your briefs.'
+                  : 'Signing in with the same provider brings back your saved profile.'}
+              </p>
             </motion.div>
           ) : (
             <motion.div
@@ -246,11 +189,11 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
               <div className="flex items-center justify-between gap-3">
                 <GlassButton
                   size="sm"
-                  icon={<HugeiconsIcon icon={ArrowLeft02Icon} />}
+                  icon={<HugeiconsIcon icon={Logout02Icon} />}
                   iconPosition="start"
-                  onClick={() => setStep('auth')}
+                  onClick={onSignOut}
                 >
-                  Back
+                  Use another account
                 </GlassButton>
                 <span className="font-mono text-xs text-neutral-500">Onboarding · 1 of 1</span>
               </div>
@@ -262,7 +205,42 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                 This calibrates which missing client details we flag first and how your follow-up message sounds.
               </p>
 
+              {initialProfile.email && (
+                <p className="mt-3 font-mono text-xs text-neutral-500">Signed in as {initialProfile.email}</p>
+              )}
+
               <div className="mt-6 flex flex-col gap-6">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field name="name" className="relative">
+                    <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-700">
+                      Your name
+                    </FieldLabel>
+                    <GlassInput
+                      size="lg"
+                      required
+                      placeholder="Alex Rivera"
+                      value={name}
+                      onValueChange={(v) => setName(String(v))}
+                      start={<HugeiconsIcon icon={UserIcon} />}
+                      className="w-full"
+                    />
+                    <GlassInputError match="valueMissing">Enter your name.</GlassInputError>
+                  </Field>
+
+                  <Field name="studio" className="relative">
+                    <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-700">
+                      Studio / Brand (optional)
+                    </FieldLabel>
+                    <GlassInput
+                      size="lg"
+                      placeholder="Rivera Studio"
+                      value={studioName}
+                      onValueChange={(v) => setStudioName(String(v))}
+                      className="w-full"
+                    />
+                  </Field>
+                </div>
+
                 {/* 1. Primary Discipline */}
                 <GlassSelect
                   label="1. Primary discipline"
@@ -335,24 +313,20 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                     size="lg"
                     material="tinted"
                     className="bg-neutral-950 text-white"
-                    pendingLabel="Calibrating"
+                    pendingLabel="Saving"
                     successLabel="Ready"
-                    onAction={waitShort}
+                    errorLabel="Try again"
+                    onAction={async () => {
+                      if (!name.trim()) throw new Error('Enter your name to continue.')
+                      await onSaveOnboarding(buildProfile())
+                    }}
+                    onActionError={(error) =>
+                      toast.error(error instanceof Error ? error.message : 'Could not save your profile')
+                    }
                     sweep={{
                       from: 'center',
                       colors: SWEEP_WHITE,
-                      change: () => {
-                        onComplete({
-                          name: name.trim() || 'Alex Rivera',
-                          email: email.trim() || 'alex@studio.co',
-                          studioName: studioName.trim() || name.trim() || 'Freelance Studio',
-                          discipline,
-                          services: services.length ? services : ['Marketing Websites'],
-                          typicalClient,
-                          tone,
-                          onboarded: true,
-                        })
-                      },
+                      change: () => onComplete(buildProfile()),
                     }}
                   >
                     Enter BriefReady

@@ -6,12 +6,12 @@ import { useState } from 'react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
-import { toast } from '@/components/liquid-glass/glass-toast'
 import type { Discipline, DraftTone, FreelancerProfile, TypicalClient } from '@/types/brief'
 
 interface ProfileViewProps {
   profile: FreelancerProfile
-  onSave: (next: FreelancerProfile) => void
+  /** Persists the profile; resolves to true when saved. */
+  onSave: (next: FreelancerProfile) => Promise<boolean>
   onBack: () => void
 }
 
@@ -36,6 +36,7 @@ const SERVICES_POOL = [
 
 export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
   const [draft, setDraft] = useState<FreelancerProfile>(profile)
+  const [saving, setSaving] = useState(false)
 
   const toggleService = (service: string, checked: boolean) => {
     setDraft((prev) => ({
@@ -163,13 +164,15 @@ export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
               className="bg-neutral-950 text-white"
               icon={<HugeiconsIcon icon={CheckmarkCircle02Icon} />}
               iconPosition="start"
-              onClick={() => {
-                onSave(draft)
-                toast.success('Profile preferences updated')
-                onBack()
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true)
+                const ok = await onSave(draft)
+                setSaving(false)
+                if (ok) onBack()
               }}
             >
-              Save Preferences
+              {saving ? 'Saving…' : 'Save Preferences'}
             </GlassButton>
           </div>
         </div>

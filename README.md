@@ -41,12 +41,46 @@ A web application that helps freelancers turn unclear or incomplete client proje
 ---
 
 ## Tech Stack
-- **Frontend:** `[TBD]`
-- **Backend / Database:** `[TBD]`
-- **AI / APIs:** `[TBD]`
+- **Frontend:** Next.js 16 (App Router) + React 19 + TypeScript, Tailwind CSS v4, Motion, Liquid Glass UI components (`src/components/liquid-glass`), Hugeicons
+- **Backend / Database:** Next.js Route Handlers, Supabase (Postgres, Auth with Google + GitHub OAuth, Row-Level Security), Zod validation
+- **AI / APIs:** OpenRouter (structured extraction), planned
+- **Hosting:** Vercel (planned)
+
+## Setup
+
+```bash
+npm install
+cp .env.example .env.local   # fill NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+npm run dev                  # http://localhost:3000 (Supabase redirect allow-list: ports 3000 and 3002)
+```
+
+## How the frontend uses auth
+
+- The UI (`src/App.tsx`) is a client-only app mounted by `src/app/page.tsx` and `src/app/onboarding/page.tsx`.
+- On load it calls `GET /api/me` (`src/lib/authApi.ts`):
+  - **401** → sign-in screen with **Google** / **GitHub** buttons linking to `/auth/login?provider=...`.
+  - **Signed in, `onboarding_completed = false`** → onboarding questions (name, studio, discipline, services,
+    typical clients, tone), saved with `PATCH /api/profile` into `profiles.full_name` + `profiles.onboarding`.
+  - **Signed in and onboarded** → workspace. The Profile page also saves through `PATCH /api/profile`.
+- Sign out (menu → Sign out) calls `POST /auth/signout`.
+- OAuth errors come back as `/?auth_error=...` and are shown as a toast.
+- Projects / brief history are still stored in the browser (`localStorage`, one key per user) until a projects API exists.
+
+## Auth routes
+
+| Route | Purpose |
+| --- | --- |
+| `GET /auth/login?provider=google\|github&next=/path` | Start Google / GitHub sign-in (PKCE) |
+| `GET /auth/callback` | OAuth return; new users go to `/onboarding`, errors to `/?auth_error=...` |
+| `POST /auth/signout` | Sign out |
+| `GET /api/me` | Current user + profile (401 if signed out) |
+| `PATCH /api/profile` | Update `full_name`, `avatar_url`, `onboarding`, `onboarding_completed` |
+
+Database schema lives in `supabase/migrations/` (apply with `npx supabase db push --remote`).
+`public.profiles` gets one row per signed-up user via a trigger; RLS limits each user to their own row.
 
 
 
 ## Team & Disclosures
 - **Team Members:** `[Add names & roles]`
-- **External Tools / AI Disclosures:** `[To be updated during the build window]`
+- **External Tools / AI Disclosures:** Project scaffolded with `create-next-app`. Supabase CLI used for project setup and migrations. AI coding assistance used for backend auth scaffolding.
