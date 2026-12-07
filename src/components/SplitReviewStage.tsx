@@ -173,9 +173,6 @@ export function SplitReviewStage({
               Round {project.iteration}/2
             </span>
           </div>
-          <p className="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">
-            {project.clientName} · Drag any card between Confirmed, Unclear, or Missing to refine questions
-          </p>
         </div>
       </div>
 

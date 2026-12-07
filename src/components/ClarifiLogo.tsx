@@ -275,7 +275,7 @@ export function ClarifiBrand({
         }}
         transition={{ type: 'spring', stiffness: 320, damping: 22 }}
         className={`relative inline-flex flex-col items-center justify-end overflow-visible ${
-          scrolled ? '' : 'pb-[3.5px]'
+          scrolled ? '' : 'pb-[5.5px] sm:pb-[6px]'
         }`}
       >
         <span

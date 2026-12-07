@@ -117,14 +117,14 @@ export function BriefComposer({
       {/* Soft pastel bloom behind composer */}
       <div
         aria-hidden
-        className="pointer-events-none absolute top-1/2 left-1/2 -z-10 h-[320px] w-[620px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-sky-100/35 via-transparent to-amber-100/25 blur-3xl dark:from-sky-950/25 dark:via-transparent dark:to-indigo-950/20"
+        className="pointer-events-none absolute top-1/2 left-1/2 -z-10 h-[320px] w-[740px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-sky-100/35 via-transparent to-amber-100/25 blur-3xl dark:from-sky-950/25 dark:via-transparent dark:to-indigo-950/20"
       />
 
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.3 }}
-        className="relative z-10 flex w-full max-w-2xl flex-col items-center"
+        className="relative z-10 flex w-full max-w-[800px] flex-col items-center"
       >
         {/* Editorial Header */}
         <div className="mb-6 text-center">
@@ -158,7 +158,7 @@ export function BriefComposer({
           ))}
         </div>
 
-        {/* Compact Claude/ChatGPT-proportioned Centered Composer Box */}
+        {/* Compact translucent Centered Composer Box */}
         <div
           data-tutorial-target="composer-card"
           onDragOver={(e) => {
@@ -167,12 +167,12 @@ export function BriefComposer({
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
-          className={`lg3d-stage relative w-full overflow-hidden rounded-[28px] p-4 sm:p-5 ${
+          className={`lg3d-stage lg3d-stage-translucent relative w-full overflow-hidden rounded-[26px] p-3.5 sm:p-4 ${
             focused ? 'ring-1 ring-black/15 dark:ring-white/25' : ''
           } ${dragging ? 'ring-2 ring-sky-500/60' : ''}`}
         >
           {/* Compact 2D metadata row */}
-          <div className="mb-2.5 grid grid-cols-1 gap-2 border-b border-black/[0.05] pb-2.5 sm:grid-cols-2 dark:border-white/[0.07]">
+          <div className="mb-2 grid grid-cols-1 gap-2 border-b border-black/[0.05] pb-2 sm:grid-cols-2 dark:border-white/[0.07]">
             <input
               type="text"
               aria-label="Project title"
@@ -181,7 +181,7 @@ export function BriefComposer({
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
               placeholder="Project title (e.g., Northbound Website)"
-              className="h-8 rounded-xl bg-black/[0.04] px-3 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-black/[0.065] dark:bg-white/[0.05] dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:bg-white/[0.08]"
+              className="h-7.5 rounded-xl bg-black/[0.04] px-3 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-black/[0.065] dark:bg-white/[0.05] dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:bg-white/[0.08]"
             />
             <input
               type="text"
@@ -191,7 +191,7 @@ export function BriefComposer({
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
               placeholder="Client / Company (e.g., Maya Lin)"
-              className="h-8 rounded-xl bg-black/[0.04] px-3 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-black/[0.065] dark:bg-white/[0.05] dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:bg-white/[0.08]"
+              className="h-7.5 rounded-xl bg-black/[0.04] px-3 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-black/[0.065] dark:bg-white/[0.05] dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:bg-white/[0.08]"
             />
           </div>
 
@@ -199,13 +199,13 @@ export function BriefComposer({
           <textarea
             data-tutorial-target="composer-input"
             aria-label="Paste client project request"
-            rows={3}
+            rows={2}
             value={text}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             onChange={(e) => setText(e.target.value)}
             placeholder="Paste the client's email, chat message, or rough brief here — e.g. “Build a modern website quickly for our studio with Home, Portfolio, and Contact...”"
-            className="no-scrollbar min-h-[78px] max-h-[168px] w-full resize-y bg-transparent px-1 py-0.5 text-[15px] leading-relaxed text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100 dark:placeholder:text-neutral-500"
+            className="no-scrollbar min-h-[54px] max-h-[150px] w-full resize-y bg-transparent px-1 py-0 text-[15px] leading-relaxed text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100 dark:placeholder:text-neutral-500"
           />
 
           {/* Attached Files Strip */}
@@ -235,9 +235,9 @@ export function BriefComposer({
             </div>
           )}
 
-          {/* Uniform 48px (lg) Liquid Glass Control Row — circular Attach & Guided Qs icons */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-black/[0.05] pt-3 dark:border-white/[0.07]">
-            <div className="flex items-center gap-2.5">
+          {/* Compact Liquid Glass Control Row — circular Attach & Guided Qs icons */}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2.5 border-t border-black/[0.05] pt-2.5 dark:border-white/[0.07]">
+            <div className="flex items-center gap-2">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -248,12 +248,12 @@ export function BriefComposer({
               />
 
               <GlassButton
-                size="lg"
+                size="md"
                 type="button"
                 material="tinted"
                 aria-label="Attach brief"
                 title="Attach document, image, or project brief"
-                className="size-12 !px-0 bg-[#f2f3f5] text-neutral-800 dark:bg-[#1e2026] dark:text-neutral-100"
+                className="size-10 !px-0 bg-[#f2f3f5] text-neutral-800 dark:bg-[#1e2026] dark:text-neutral-100"
                 onClick={() => fileInputRef.current?.click()}
               >
                 <HugeiconsIcon icon={Attachment01Icon} />
@@ -261,12 +261,12 @@ export function BriefComposer({
 
               <div className="relative">
                 <GlassButton
-                  size="lg"
+                  size="md"
                   type="button"
                   material="tinted"
                   aria-label={guidedDone ? 'Calibrated' : 'Guided Qs (3)'}
                   title="Guided Questions (3)"
-                  className="size-12 !px-0 bg-[#f2f3f5] text-neutral-800 dark:bg-[#1e2026] dark:text-neutral-100"
+                  className="size-10 !px-0 bg-[#f2f3f5] text-neutral-800 dark:bg-[#1e2026] dark:text-neutral-100"
                   onClick={() => setGuidedOpen(true)}
                 >
                   <HugeiconsIcon icon={Settings02Icon} />
@@ -284,7 +284,7 @@ export function BriefComposer({
               <GlassActionButton
                 aria-label="Continue & Split Review"
                 resetKey={actionResetKey}
-                size="lg"
+                size="md"
                 material="tinted"
                 className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
                 pendingLabel="Auditing brief"
@@ -310,10 +310,6 @@ export function BriefComposer({
             </div>
           </div>
         </div>
-
-        <p className="mt-3.5 text-center font-mono text-[11px] text-neutral-400 dark:text-neutral-500">
-          Attach files or calibrate 3 scope questions, then continue to review
-        </p>
       </motion.div>
 
       <GuidedQuestionsDialog

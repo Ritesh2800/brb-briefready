@@ -215,10 +215,7 @@ export function EditableDraftSection({
 
           {/* Inline Single-Row Editable Questions: [Checkbox] Q1 [Editable Input] [Controls] */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] font-medium text-neutral-400 uppercase dark:text-neutral-500">
-                Questions (Check, edit inline, or reorder)
-              </span>
+            <div className="flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setNewQOpen(true)}

@@ -191,6 +191,16 @@
     background: rgba(0, 0, 0, 0.9);
   }
 
+  .lg3d-stage-translucent {
+    background: rgba(255, 255, 255, 0.28);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
+  }
+
+  [data-theme="dark"] .lg3d-stage-translucent {
+    background: rgba(10, 12, 15, 0.28);
+  }
+
   .lg3d-tile {
     position: relative;
     isolation: isolate;
@@ -348,4 +358,205 @@
   html {
     scroll-behavior: auto;
   }
+
+  .clarifi-backdrop-blob {
+    animation: none !important;
+  }
+}
+
+/* Smooth organic drift animations for light-mode dynamic blue tint blobs */
+@keyframes clarifi-drift-center-top {
+  0%, 100% {
+    transform: translate3d(-50%, -50%, 0) scale(1) rotate(0deg);
+  }
+  25% {
+    transform: translate3d(calc(-50% + 4.5vw), calc(-50% - 3vh), 0) scale(1.12) rotate(10deg);
+  }
+  50% {
+    transform: translate3d(calc(-50% - 3.5vw), calc(-50% + 4.5vh), 0) scale(0.92) rotate(-8deg);
+  }
+  75% {
+    transform: translate3d(calc(-50% - 5vw), calc(-50% - 2vh), 0) scale(1.08) rotate(6deg);
+  }
+}
+
+@keyframes clarifi-drift-center-core {
+  0%, 100% {
+    transform: translate3d(-50%, -50%, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(calc(-50% - 4vw), calc(-50% + 4vh), 0) scale(1.18);
+  }
+  66% {
+    transform: translate3d(calc(-50% + 4vw), calc(-50% - 4vh), 0) scale(0.88);
+  }
+}
+
+@keyframes clarifi-drift-center-bottom {
+  0%, 100% {
+    transform: translate3d(-50%, -50%, 0) scale(1) rotate(0deg);
+  }
+  25% {
+    transform: translate3d(calc(-50% - 4.5vw), calc(-50% + 3vh), 0) scale(1.1) rotate(-10deg);
+  }
+  50% {
+    transform: translate3d(calc(-50% + 4vw), calc(-50% - 4vh), 0) scale(0.93) rotate(8deg);
+  }
+  75% {
+    transform: translate3d(calc(-50% + 5vw), calc(-50% + 2.5vh), 0) scale(1.12) rotate(-5deg);
+  }
+}
+
+@keyframes clarifi-drift-corner-tl {
+  0% {
+    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  }
+  12.5% {
+    transform: translate3d(38vw, 6vh, 0) scale(1.12) rotate(12deg);
+  }
+  25% {
+    transform: translate3d(78vw, 2vh, 0) scale(0.96) rotate(24deg);
+  }
+  37.5% {
+    transform: translate3d(72vw, 38vh, 0) scale(1.14) rotate(10deg);
+  }
+  50% {
+    transform: translate3d(76vw, 72vh, 0) scale(0.94) rotate(-10deg);
+  }
+  62.5% {
+    transform: translate3d(38vw, 66vh, 0) scale(1.1) rotate(-20deg);
+  }
+  75% {
+    transform: translate3d(2vw, 70vh, 0) scale(0.96) rotate(-8deg);
+  }
+  87.5% {
+    transform: translate3d(8vw, 35vh, 0) scale(1.12) rotate(6deg);
+  }
+  100% {
+    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes clarifi-drift-corner-tr {
+  0% {
+    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  }
+  12.5% {
+    transform: translate3d(-40vw, 34vh, 0) scale(1.15) rotate(-14deg);
+  }
+  25% {
+    transform: translate3d(-78vw, 72vh, 0) scale(0.94) rotate(-26deg);
+  }
+  37.5% {
+    transform: translate3d(-80vw, 36vh, 0) scale(1.12) rotate(-10deg);
+  }
+  50% {
+    transform: translate3d(-78vw, 2vh, 0) scale(0.96) rotate(10deg);
+  }
+  62.5% {
+    transform: translate3d(-38vw, 38vh, 0) scale(1.14) rotate(22deg);
+  }
+  75% {
+    transform: translate3d(-2vw, 72vh, 0) scale(0.95) rotate(12deg);
+  }
+  87.5% {
+    transform: translate3d(-6vw, 36vh, 0) scale(1.1) rotate(4deg);
+  }
+  100% {
+    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes clarifi-drift-corner-bl {
+  0% {
+    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  }
+  12.5% {
+    transform: translate3d(40vw, -6vh, 0) scale(1.12) rotate(-12deg);
+  }
+  25% {
+    transform: translate3d(78vw, -2vh, 0) scale(0.95) rotate(-22deg);
+  }
+  37.5% {
+    transform: translate3d(72vw, -36vh, 0) scale(1.14) rotate(-8deg);
+  }
+  50% {
+    transform: translate3d(76vw, -72vh, 0) scale(0.94) rotate(10deg);
+  }
+  62.5% {
+    transform: translate3d(38vw, -66vh, 0) scale(1.12) rotate(20deg);
+  }
+  75% {
+    transform: translate3d(2vw, -70vh, 0) scale(0.96) rotate(8deg);
+  }
+  87.5% {
+    transform: translate3d(8vw, -34vh, 0) scale(1.1) rotate(-6deg);
+  }
+  100% {
+    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes clarifi-drift-corner-br {
+  0% {
+    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  }
+  12.5% {
+    transform: translate3d(-38vw, -36vh, 0) scale(1.14) rotate(14deg);
+  }
+  25% {
+    transform: translate3d(-78vw, -70vh, 0) scale(0.95) rotate(24deg);
+  }
+  37.5% {
+    transform: translate3d(-40vw, -74vh, 0) scale(1.12) rotate(10deg);
+  }
+  50% {
+    transform: translate3d(-2vw, -72vh, 0) scale(0.94) rotate(-10deg);
+  }
+  62.5% {
+    transform: translate3d(-40vw, -34vh, 0) scale(1.15) rotate(-22deg);
+  }
+  75% {
+    transform: translate3d(-76vw, -4vh, 0) scale(0.96) rotate(-10deg);
+  }
+  87.5% {
+    transform: translate3d(-38vw, -8vh, 0) scale(1.1) rotate(4deg);
+  }
+  100% {
+    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  }
+}
+
+.clarifi-blob-center-top {
+  animation: clarifi-drift-center-top 5.5s ease-in-out infinite;
+}
+.clarifi-blob-center-core {
+  animation: clarifi-drift-center-core 4.5s ease-in-out infinite;
+}
+.clarifi-blob-center-bottom {
+  animation: clarifi-drift-center-bottom 6s ease-in-out infinite;
+}
+.clarifi-blob-corner-tl {
+  animation: clarifi-drift-corner-tl 9s linear infinite;
+}
+.clarifi-blob-corner-tl-core {
+  animation: clarifi-drift-corner-tl 7.5s linear infinite -1.5s;
+}
+.clarifi-blob-corner-tr {
+  animation: clarifi-drift-corner-tr 9.5s linear infinite;
+}
+.clarifi-blob-corner-tr-core {
+  animation: clarifi-drift-corner-tr 8s linear infinite -2s;
+}
+.clarifi-blob-corner-bl {
+  animation: clarifi-drift-corner-bl 10s linear infinite;
+}
+.clarifi-blob-corner-bl-core {
+  animation: clarifi-drift-corner-bl 8.2s linear infinite -1.8s;
+}
+.clarifi-blob-corner-br {
+  animation: clarifi-drift-corner-br 8.5s linear infinite;
+}
+.clarifi-blob-corner-br-core {
+  animation: clarifi-drift-corner-br 7.2s linear infinite -1.2s;
 }

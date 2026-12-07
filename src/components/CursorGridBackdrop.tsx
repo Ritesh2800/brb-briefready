@@ -143,23 +143,95 @@ export function CursorGridBackdrop() {
 
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-      {/* Balanced architectural backdrop: serene neutral mist across left & right wings + soft centered blue hourglass */}
-      <div
-        className="absolute inset-0 opacity-100 blur-3xl dark:opacity-0"
-        style={{
-          background: [
-            // Soft centered light sky-blue hourglass aura
-            'radial-gradient(ellipse 300px 250px at 50% 33%, rgba(96, 165, 250, 0.17) 0%, rgba(186, 230, 253, 0.12) 48%, transparent 76%)',
-            'radial-gradient(ellipse 140px 140px at 50% 49%, rgba(59, 130, 246, 0.13) 0%, transparent 72%)',
-            'radial-gradient(ellipse 260px 230px at 50% 65%, rgba(56, 189, 248, 0.17) 0%, rgba(147, 197, 253, 0.11) 50%, transparent 78%)',
-            // Calm monochrome cool-slate wing shading so left & right frosted glass cards refract subtle depth without loud color
-            'radial-gradient(ellipse 340px 280px at 14% 28%, rgba(148, 163, 184, 0.19) 0%, rgba(203, 213, 225, 0.1) 52%, transparent 78%)',
-            'radial-gradient(ellipse 300px 260px at 22% 76%, rgba(148, 163, 184, 0.16) 0%, transparent 76%)',
-            'radial-gradient(ellipse 340px 280px at 86% 24%, rgba(148, 163, 184, 0.18) 0%, rgba(203, 213, 225, 0.1) 52%, transparent 78%)',
-            'radial-gradient(ellipse 300px 260px at 80% 74%, rgba(148, 163, 184, 0.16) 0%, transparent 76%)',
-          ].join(', '),
-        }}
-      />
+      {/* Light mode: compact dynamic blue gradients at the center and all four corners */}
+      <div className="absolute inset-0 opacity-100 blur-2xl dark:hidden">
+        {/* Center dynamic blue hourglass orbs */}
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-center-top absolute top-[33%] left-[50%] h-[250px] w-[300px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(96, 165, 250, 0.2) 0%, rgba(186, 230, 253, 0.13) 48%, transparent 74%)',
+          }}
+        />
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-center-core absolute top-[49%] left-[50%] h-[150px] w-[150px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(59, 130, 246, 0.16) 0%, transparent 70%)',
+          }}
+        />
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-center-bottom absolute top-[65%] left-[50%] h-[230px] w-[260px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.2) 0%, rgba(147, 197, 253, 0.12) 50%, transparent 76%)',
+          }}
+        />
+
+        {/* Top-Left corner dynamic blue gradient pair */}
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-corner-tl absolute -top-10 -left-10 h-[230px] w-[270px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(96, 165, 250, 0.21) 0%, rgba(186, 230, 253, 0.13) 46%, transparent 72%)',
+          }}
+        />
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-corner-tl-core absolute top-4 left-4 h-[140px] w-[150px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(59, 130, 246, 0.16) 0%, rgba(147, 197, 253, 0.08) 50%, transparent 72%)',
+          }}
+        />
+
+        {/* Top-Right corner dynamic blue gradient pair */}
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-corner-tr absolute -top-10 -right-10 h-[230px] w-[270px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.21) 0%, rgba(147, 197, 253, 0.12) 46%, transparent 72%)',
+          }}
+        />
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-corner-tr-core absolute top-4 right-4 h-[140px] w-[150px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(59, 130, 246, 0.16) 0%, rgba(186, 230, 253, 0.08) 50%, transparent 72%)',
+          }}
+        />
+
+        {/* Bottom-Left corner dynamic blue gradient pair */}
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-corner-bl absolute -bottom-10 -left-10 h-[230px] w-[270px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.21) 0%, rgba(147, 197, 253, 0.12) 46%, transparent 72%)',
+          }}
+        />
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-corner-bl-core absolute bottom-4 left-4 h-[140px] w-[150px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(59, 130, 246, 0.16) 0%, rgba(186, 230, 253, 0.08) 50%, transparent 72%)',
+          }}
+        />
+
+        {/* Bottom-Right corner dynamic blue gradient pair */}
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-corner-br absolute -right-10 -bottom-10 h-[230px] w-[270px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(96, 165, 250, 0.21) 0%, rgba(186, 230, 253, 0.13) 46%, transparent 72%)',
+          }}
+        />
+        <div
+          className="clarifi-backdrop-blob clarifi-blob-corner-br-core absolute right-4 bottom-4 h-[140px] w-[150px] rounded-full will-change-transform"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(59, 130, 246, 0.16) 0%, rgba(147, 197, 253, 0.08) 50%, transparent 72%)',
+          }}
+        />
+      </div>
       <div
         className="absolute inset-0 opacity-0 blur-3xl dark:opacity-100"
         style={{
