@@ -19,7 +19,7 @@ import type { Discipline, DraftTone, FreelancerProfile, TypicalClient } from '@/
 
 interface AuthOnboardingProps {
   initialProfile: FreelancerProfile
-  onComplete: (profile: FreelancerProfile) => void
+  onComplete: (profile: FreelancerProfile, meta?: { source: 'signup' | 'login' | 'demo' }) => void
 }
 
 const DISCIPLINES: { value: Discipline; label: string }[] = [
@@ -70,13 +70,16 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
     e.preventDefault()
     if (!e.currentTarget.checkValidity()) return
     if (authMode === 'login') {
-      onComplete({
-        ...initialProfile,
-        name: name.trim() || 'Alex Rivera',
-        email: email.trim() || 'alex@riverastudio.co',
-        studioName: studioName.trim() || 'Rivera Studio',
-        onboarded: true,
-      })
+      onComplete(
+        {
+          ...initialProfile,
+          name: name.trim() || 'Alex Rivera',
+          email: email.trim() || 'alex@riverastudio.co',
+          studioName: studioName.trim() || 'Rivera Studio',
+          onboarded: true,
+        },
+        { source: 'login' },
+      )
       return
     }
     setStep('onboarding')
@@ -89,16 +92,19 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
   }
 
   const handleQuickDemo = () => {
-    onComplete({
-      name: 'Alex Rivera',
-      email: 'alex@riverastudio.co',
-      studioName: 'Rivera Digital',
-      discipline: 'Product & UI/UX Design',
-      services: ['Marketing Websites', 'Web / SaaS UI', 'Design Systems'],
-      typicalClient: 'Startups',
-      tone: 'Consultative',
-      onboarded: true,
-    })
+    onComplete(
+      {
+        name: 'Alex Rivera',
+        email: 'alex@riverastudio.co',
+        studioName: 'Rivera Digital',
+        discipline: 'Product & UI/UX Design',
+        services: ['Marketing Websites', 'Web / SaaS UI', 'Design Systems'],
+        typicalClient: 'Startups',
+        tone: 'Consultative',
+        onboarded: true,
+      },
+      { source: 'demo' },
+    )
   }
 
   const waitShort = () => new Promise<void>((resolve) => setTimeout(resolve, 420))
@@ -368,16 +374,19 @@ export function AuthOnboarding({ initialProfile, onComplete }: AuthOnboardingPro
                       from: 'center',
                       colors: SWEEP_TO_WORKSPACE,
                       change: () => {
-                        onComplete({
-                          name: name.trim() || 'Alex Rivera',
-                          email: email.trim() || 'alex@studio.co',
-                          studioName: studioName.trim() || name.trim() || 'Freelance Studio',
-                          discipline,
-                          services: services.length ? services : ['Marketing Websites'],
-                          typicalClient,
-                          tone,
-                          onboarded: true,
-                        })
+                        onComplete(
+                          {
+                            name: name.trim() || 'Alex Rivera',
+                            email: email.trim() || 'alex@studio.co',
+                            studioName: studioName.trim() || name.trim() || 'Freelance Studio',
+                            discipline,
+                            services: services.length ? services : ['Marketing Websites'],
+                            typicalClient,
+                            tone,
+                            onboarded: true,
+                          },
+                          { source: 'signup' },
+                        )
                       },
                     }}
                   >

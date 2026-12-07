@@ -102,6 +102,57 @@ export interface FollowUpEntry {
   summaryNote: string
 }
 
+/**
+ * Backend / Claude API contract for Shareable Client Questionnaire Links:
+ * The frontend checks `question.kind === 'mcq'` to render selectable options
+ * (plus optional custom note) vs `question.kind === 'text'` for an open text box.
+ * Only one InteractiveQuestion is displayed on screen at a time.
+ */
+export type QuestionnaireItemKind = 'mcq' | 'text'
+
+export interface QuestionnaireOption {
+  id: string
+  label: string
+  hint?: string
+}
+
+export interface InteractiveQuestion {
+  id: string
+  /** Determines UI input control: 'mcq' (option cards) or 'text' (open text area) */
+  kind: QuestionnaireItemKind
+  prompt: string
+  helperText?: string
+  category: TrackerCategory
+  /** 'original-draft' maps from DraftQuestion items; 'ai-deep-dive' adds creative follow-up context */
+  source: 'original-draft' | 'ai-deep-dive'
+  required: boolean
+  /** Provided when kind === 'mcq' */
+  options?: QuestionnaireOption[]
+  allowMultiple?: boolean
+  /** Allows adding a quick custom note alongside an MCQ choice */
+  allowCustomInput?: boolean
+  /** Provided when kind === 'text' (or custom input note) */
+  placeholder?: string
+}
+
+export interface ClientQuestionAnswer {
+  questionId: string
+  prompt: string
+  kind: QuestionnaireItemKind
+  category: TrackerCategory
+  selectedOptionIds?: string[]
+  selectedLabels?: string[]
+  textValue?: string
+}
+
+export interface ClientFormSubmission {
+  id: string
+  submittedAt: string
+  submittedByName: string
+  submittedByEmail?: string
+  answers: ClientQuestionAnswer[]
+}
+
 export interface BriefProject {
   id: string
   title: string
@@ -119,6 +170,8 @@ export interface BriefProject {
   draftIntro: string
   draftClosing: string
   questions: DraftQuestion[]
+  interactiveQuestions?: InteractiveQuestion[]
+  clientSubmission?: ClientFormSubmission
   followUps: FollowUpEntry[]
   shareUrl: string
 }

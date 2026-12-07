@@ -1,5 +1,10 @@
 import { HugeiconsIcon } from '@hugeicons/react'
-import { CheckmarkCircle02Icon, Copy01Icon, Link02Icon } from '@hugeicons/core-free-icons'
+import {
+  ArrowUpRight01Icon,
+  CheckmarkCircle02Icon,
+  Copy01Icon,
+  Link02Icon,
+} from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 
 import { GlassButton } from '@/components/liquid-glass'
@@ -21,6 +26,7 @@ interface ClientFormPreviewDialogProps {
   onOpenChange: (open: boolean) => void
   project: BriefProject
   onApplyClientFormAnswers: (compiledReply: string) => void
+  onOpenClientLink?: () => void
 }
 
 export function ClientFormPreviewDialog({
@@ -28,6 +34,7 @@ export function ClientFormPreviewDialog({
   onOpenChange,
   project,
   onApplyClientFormAnswers,
+  onOpenClientLink,
 }: ClientFormPreviewDialogProps) {
   const includedQuestions = project.questions.filter((q) => q.included)
   const [answers, setAnswers] = useState<Record<string, string>>({})
@@ -146,6 +153,20 @@ export function ClientFormPreviewDialog({
 
         <GlassDialogFooter>
           <GlassDialogClose>Close</GlassDialogClose>
+          {onOpenClientLink && (
+            <GlassButton
+              size="md"
+              material="clear"
+              icon={<HugeiconsIcon icon={ArrowUpRight01Icon} />}
+              iconPosition="end"
+              onClick={() => {
+                onOpenChange(false)
+                onOpenClientLink()
+              }}
+            >
+              Open Client Link
+            </GlassButton>
+          )}
           {project.iteration < 2 && includedQuestions.length > 0 && (
             <GlassButton
               size="md"

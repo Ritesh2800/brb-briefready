@@ -1,5 +1,11 @@
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Add01Icon, ArrowRight02Icon, Delete02Icon, File01Icon } from '@hugeicons/core-free-icons'
+import {
+  Add01Icon,
+  ArrowRight02Icon,
+  Delete02Icon,
+  File01Icon,
+  Message02Icon,
+} from '@hugeicons/core-free-icons'
 import { motion } from 'motion/react'
 
 import { GlassButton } from '@/components/liquid-glass'
@@ -11,6 +17,7 @@ interface HistoryGalleryViewProps {
   onOpenProject: (id: string) => void
   onNewBrief: () => void
   onDeleteProject: (id: string) => void
+  onViewResponse: (project: BriefProject) => void
 }
 
 export function HistoryGalleryView({
@@ -19,6 +26,7 @@ export function HistoryGalleryView({
   onOpenProject,
   onNewBrief,
   onDeleteProject,
+  onViewResponse,
 }: HistoryGalleryViewProps) {
   return (
     <motion.div
@@ -49,17 +57,15 @@ export function HistoryGalleryView({
         </GlassButton>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-5 sm:grid-cols-2">
         {projects.map((p) => {
           const isCurrent = p.id === activeId
           const openCount = p.todoItems.filter((t) => !t.done).length
           return (
             <div
               key={p.id}
-              className={`br-card-shadow flex flex-col justify-between rounded-[24px] border bg-white p-5 transition-shadow dark:bg-[#0d0e10] ${
-                isCurrent
-                  ? 'border-neutral-900/25 dark:border-white/25'
-                  : 'border-black/[0.07] dark:border-white/10'
+              className={`lg3d-stage flex flex-col justify-between rounded-[26px] p-6 transition-transform duration-150 hover:-translate-y-[1px] ${
+                isCurrent ? 'ring-1 ring-black/15 dark:ring-white/25' : ''
               }`}
             >
               <div>
@@ -87,12 +93,31 @@ export function HistoryGalleryView({
                 </p>
               </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-black/[0.05] pt-3.5 dark:border-white/[0.08]">
-                <span className="font-mono text-[11px] text-neutral-400 dark:text-neutral-500">
-                  {p.confirmedFacts.length} confirmed · {openCount} to-do
-                </span>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.05] pt-3.5 dark:border-white/[0.08]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[11px] text-neutral-400 dark:text-neutral-500">
+                    {p.confirmedFacts.length} confirmed · {openCount} to-do
+                  </span>
+                  {p.clientSubmission && (
+                    <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                      Response filled
+                    </span>
+                  )}
+                </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {p.clientSubmission && (
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      className="border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      icon={<HugeiconsIcon icon={Message02Icon} />}
+                      iconPosition="start"
+                      onClick={() => onViewResponse(p)}
+                    >
+                      View Response
+                    </GlassButton>
+                  )}
                   {projects.length > 1 && (
                     <button
                       type="button"

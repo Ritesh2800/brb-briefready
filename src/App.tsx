@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { AuthOnboarding } from '@/components/AuthOnboarding'
 import { BriefComposer } from '@/components/BriefComposer'
+import { ClarifiTutorialGuide } from '@/components/ClarifiTutorialGuide'
 import { ClientFormPreviewDialog } from '@/components/ClientFormPreviewDialog'
+import { ClientLinkPage } from '@/components/ClientLinkPage'
+import { ClientResponseDialog } from '@/components/ClientResponseDialog'
 import { CursorGridBackdrop } from '@/components/CursorGridBackdrop'
 import { EditableDraftSection } from '@/components/EditableDraftSection'
 import { FloatingReplyDock } from '@/components/FloatingReplyDock'
@@ -16,15 +19,21 @@ import { ProjectTrackersSection } from '@/components/ProjectTrackersSection'
 import { SplitReviewStage } from '@/components/SplitReviewStage'
 import {
   analyzeClientRequest,
+  buildShareUrl,
   createInitialSeedProjects,
   DEFAULT_GUIDED_ANSWERS,
+  generateInteractiveQuestions,
+  normalizeShareUrl,
+  syncInteractiveQuestions,
   syncReviewItemMove,
 } from '@/lib/briefEngine'
+import { attachFluidScroll } from '@/lib/smoothScroll'
 import { applyDomTheme, type ThemeMode } from '@/lib/themeSweep'
 import type {
   BriefAttachment,
   BriefItemStatus,
   BriefProject,
+  ClientFormSubmission,
   FreelancerProfile,
   GuidedAnswers,
 } from '@/types/brief'
@@ -32,6 +41,15 @@ import type {
 const STORAGE_PROFILE_KEY = 'briefready_profile_v1'
 const STORAGE_PROJECTS_KEY = 'briefready_projects_v1'
 const STORAGE_THEME_KEY = 'briefready_theme_v1'
+const STORAGE_SIGNUP_TUTORIAL_KEY = 'briefready_signup_tutorial_done_v1'
+
+function readClientFormParam(): string | null {
+  if (typeof window === 'undefined') return null
+  const searchId = new URLSearchParams(window.location.search).get('client-form')
+  if (searchId) return searchId
+  const hashMatch = window.location.hash.match(/^#client-form=(.+)$/)
+  return hashMatch ? decodeURIComponent(hashMatch[1]) : null
+}
 
 const DEFAULT_PROFILE: FreelancerProfile = {
   name: '',
@@ -45,8 +63,9 @@ const DEFAULT_PROFILE: FreelancerProfile = {
 }
 
 function createEmptyComposerProject(): BriefProject {
+  const id = `proj-${Date.now()}`
   return {
-    id: `proj-${Date.now()}`,
+    id,
     title: 'New Client Brief',
     clientName: 'Pending Client',
     updatedAt: 'Just now',
@@ -62,12 +81,17 @@ function createEmptyComposerProject(): BriefProject {
     draftIntro: '',
     draftClosing: '',
     questions: [],
+    interactiveQuestions: [],
     followUps: [],
-    shareUrl: `https://clarifi.app/f/brief-${Math.random().toString(36).slice(2, 8)}`,
+    shareUrl: buildShareUrl(id),
   }
 }
 
 export function App() {
+  const [urlClientFormId, setUrlClientFormId] = useState<string | null>(() => readClientFormParam())
+  const [previewClientFormId, setPreviewClientFormId] = useState<string | null>(null)
+  const [responseProjectId, setResponseProjectId] = useState<string | null>(null)
+
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_THEME_KEY)
@@ -91,7 +115,23 @@ export function App() {
       const saved = localStorage.getItem(STORAGE_PROJECTS_KEY)
       if (saved) {
         const parsed = JSON.parse(saved) as BriefProject[]
-        if (parsed.length > 0) return parsed
+        if (parsed.length > 0) {
+          return parsed.map((p) => ({
+            ...p,
+            shareUrl: normalizeShareUrl(p.id, p.shareUrl),
+            interactiveQuestions:
+              p.interactiveQuestions && p.interactiveQuestions.length > 0
+                ? p.interactiveQuestions
+                : p.questions.length > 0
+                  ? generateInteractiveQuestions({
+                      questions: p.questions,
+                      rawText: p.originalText,
+                      guided: p.guidedAnswers,
+                      profile: DEFAULT_PROFILE,
+                    })
+                  : [],
+          }))
+        }
       }
     } catch {
       // ignore
@@ -105,15 +145,47 @@ export function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   )
   const [activeRoute, setActiveRoute] = useState<NavRoute>('workspace')
-  const [scrolled, setScrolled] = useState(false)
   const [splitPulseKey, setSplitPulseKey] = useState(1)
   const [formPreviewOpen, setFormPreviewOpen] = useState(false)
+  const [signupTutorialDone, setSignupTutorialDone] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_SIGNUP_TUTORIAL_KEY) === 'true'
+    } catch {
+      return false
+    }
+  })
+  const [tutorialActive, setTutorialActive] = useState(false)
+  const tutorialSourceRef = useRef<'demo' | 'signup' | 'replay'>('replay')
+  const tutorialTimerRef = useRef<number | null>(null)
 
-  // Keep DOM theme synchronized: force Light Theme while on Login/Signup/Onboarding,
-  // and apply the freelancer's chosen Light/Dark theme once inside the workspace
+  const activeClientFormId = urlClientFormId ?? previewClientFormId
+
+  // Keep DOM theme synchronized: force Light Theme on Login/Signup, apply chosen theme on workspace & client form link
   useEffect(() => {
-    applyDomTheme(profile.onboarded ? theme : 'light')
-  }, [theme, profile.onboarded])
+    applyDomTheme(profile.onboarded || Boolean(activeClientFormId) ? theme : 'light')
+  }, [theme, profile.onboarded, activeClientFormId])
+
+  // Sync URL navigation & cross-tab project submissions immediately
+  useEffect(() => {
+    const onPopState = () => setUrlClientFormId(readClientFormParam())
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key !== STORAGE_PROJECTS_KEY || !ev.newValue) return
+      try {
+        const synced = JSON.parse(ev.newValue) as BriefProject[]
+        if (Array.isArray(synced) && synced.length > 0) {
+          setProjects(synced)
+        }
+      } catch {
+        // ignore invalid storage payload
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('popstate', onPopState)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [])
 
   useEffect(() => {
     try {
@@ -131,14 +203,13 @@ export function App() {
     }
   }, [projects])
 
-  // Track window scroll to shrink BriefReady -> brb from right to left
+  // Enable fluid wheel inertia scroll (scroll state handled inside Navbar to avoid root re-renders)
   useEffect(() => {
-    const onScroll = () => {
-      setScrolled(window.scrollY > 36)
+    const detachSmooth = attachFluidScroll()
+    return () => {
+      detachSmooth()
+      if (tutorialTimerRef.current) window.clearTimeout(tutorialTimerRef.current)
     }
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   const activeProject = projects.find((p) => p.id === activeId) ?? projects[0]
@@ -147,10 +218,56 @@ export function App() {
     setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? updater(p) : p)))
   }
 
-  const handleCompleteOnboarding = (nextProfile: FreelancerProfile) => {
+  const startTutorialFromComposer = (source: 'demo' | 'signup' | 'replay' = 'replay') => {
+    tutorialSourceRef.current = source
+    if (tutorialTimerRef.current) {
+      window.clearTimeout(tutorialTimerRef.current)
+      tutorialTimerRef.current = null
+    }
+    const existingComposer = projects.find(
+      (p) => p.stage === 'composer' && !p.originalText.trim(),
+    )
+    if (existingComposer) {
+      setActiveId(existingComposer.id)
+    } else {
+      const fresh = createEmptyComposerProject()
+      setProjects((prev) => [fresh, ...prev])
+      setActiveId(fresh.id)
+    }
+    setActiveRoute('workspace')
+    if (window.innerWidth < 1024) setSidebarOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    tutorialTimerRef.current = window.setTimeout(() => {
+      setTutorialActive(true)
+    }, 380)
+  }
+
+  const handleFinishTutorial = () => {
+    setTutorialActive(false)
+    if (tutorialSourceRef.current === 'signup') {
+      setSignupTutorialDone(true)
+      try {
+        localStorage.setItem(STORAGE_SIGNUP_TUTORIAL_KEY, 'true')
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  const handleCompleteOnboarding = (
+    nextProfile: FreelancerProfile,
+    meta?: { source: 'signup' | 'login' | 'demo' },
+  ) => {
     setProfile(nextProfile)
     applyDomTheme(theme)
     window.scrollTo({ top: 0, behavior: 'smooth' })
+
+    // Always show the tutorial on every demo entry, and once for 1st-time signup users
+    if (meta?.source === 'demo') {
+      startTutorialFromComposer('demo')
+    } else if (meta?.source === 'signup' && !signupTutorialDone) {
+      startTutorialFromComposer('signup')
+    }
   }
 
   const handleNewBrief = () => {
@@ -187,7 +304,9 @@ export function App() {
       attachments: payload.attachments,
       guidedAnswers: payload.guided,
       ...result,
+      clientSubmission: undefined,
       followUps: [],
+      shareUrl: normalizeShareUrl(prev.id, prev.shareUrl),
     }))
     setSplitPulseKey((k) => k + 1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -250,44 +369,77 @@ export function App() {
     })
   }
 
-  const handleSubmitFollowUp = (replyText: string) => {
-    if (activeProject.iteration >= 2) return
-    const nextRound = (activeProject.iteration + 1) as 1 | 2
-    const combinedText = `${activeProject.originalText}\n\n[Follow-up Round ${nextRound}]: ${replyText}`
+  const applyFollowUpToProject = (projectId: string, replyText: string) => {
+    const target = projects.find((p) => p.id === projectId)
+    if (!target || target.iteration >= 2) return
+    const nextRound = (target.iteration + 1) as 1 | 2
+    const combinedText = `${target.originalText}\n\n[Follow-up Round ${nextRound}]: ${replyText}`
 
     const reanalyzed = analyzeClientRequest({
       rawText: combinedText,
-      attachments: activeProject.attachments,
-      guided: activeProject.guidedAnswers,
+      attachments: target.attachments,
+      guided: target.guidedAnswers,
       profile,
       round: nextRound,
     })
 
     const resolvedDelta = Math.max(
       1,
-      activeProject.todoItems.filter((t) => !t.done).length -
+      target.todoItems.filter((t) => !t.done).length -
         reanalyzed.todoItems.filter((t) => !t.done).length,
     )
 
-    updateActiveProject((prev) => ({
-      ...prev,
-      updatedAt: `Round ${nextRound}/2 updated`,
-      iteration: nextRound,
-      originalText: combinedText,
-      ...reanalyzed,
-      followUps: [
-        ...prev.followUps,
-        {
-          round: nextRound,
-          clientReply: replyText,
-          timestamp: 'Just now',
-          resolvedCount: resolvedDelta,
-          summaryNote: `Updated brief context with Round ${nextRound} client details.`,
-        },
-      ],
-    }))
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === projectId
+          ? {
+              ...p,
+              updatedAt: `Round ${nextRound}/2 updated`,
+              iteration: nextRound,
+              originalText: combinedText,
+              ...reanalyzed,
+              followUps: [
+                ...p.followUps,
+                {
+                  round: nextRound,
+                  clientReply: replyText,
+                  timestamp: 'Just now',
+                  resolvedCount: resolvedDelta,
+                  summaryNote: `Updated brief context with Round ${nextRound} client details.`,
+                },
+              ],
+            }
+          : p,
+      ),
+    )
 
+    setActiveId(projectId)
+    setActiveRoute('workspace')
     setSplitPulseKey((k) => k + 1)
+  }
+
+  const handleSubmitFollowUp = (replyText: string) => {
+    applyFollowUpToProject(activeProject.id, replyText)
+  }
+
+  const handleSubmitClientForm = (projectId: string, submission: ClientFormSubmission) => {
+    setProjects((prev) => {
+      const next = prev.map((p) =>
+        p.id === projectId
+          ? {
+              ...p,
+              updatedAt: 'Client form filled',
+              clientSubmission: submission,
+            }
+          : p,
+      )
+      try {
+        localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      return next
+    })
   }
 
   const handleRenameProject = (id: string, nextTitle: string) => {
@@ -297,11 +449,14 @@ export function App() {
   const handleDuplicateProject = (id: string) => {
     const src = projects.find((p) => p.id === id)
     if (!src) return
+    const copyId = `proj-${Date.now()}`
     const copy: BriefProject = {
       ...src,
-      id: `proj-${Date.now()}`,
+      id: copyId,
       title: `${src.title} (Copy)`,
       updatedAt: 'Duplicated just now',
+      clientSubmission: undefined,
+      shareUrl: buildShareUrl(copyId),
     }
     setProjects((prev) => [copy, ...prev])
     setActiveId(copy.id)
@@ -330,7 +485,54 @@ export function App() {
   }
 
   const showFloatingReplyDock =
-    profile.onboarded && activeRoute === 'workspace' && activeProject?.stage === 'split-review'
+    !activeClientFormId &&
+    profile.onboarded &&
+    activeRoute === 'workspace' &&
+    activeProject?.stage === 'split-review'
+
+  const responseProject = responseProjectId
+    ? projects.find((p) => p.id === responseProjectId) ?? null
+    : null
+
+  if (activeClientFormId) {
+    const clientFormProject = projects.find((p) => p.id === activeClientFormId) ?? null
+    return (
+      <div className="relative z-0 min-h-dvh overflow-x-clip bg-[var(--br-bg)] text-[var(--br-fg)]">
+        <GlassStyles />
+        <GlassToaster
+          side="top"
+          align="end"
+          offset={16}
+          tint={theme === 'dark' ? 0.84 : 0.78}
+          blur={12}
+          optics={{
+            refraction: 0.4,
+            bendDepth: 0.35,
+            shadow: 0.14,
+            borderAlpha: 0.14,
+            dark: { tintColor: '#0d0e10', borderAlpha: 0.18 },
+          }}
+          title="Clarifi Alerts"
+        />
+        <ClientLinkPage
+          project={clientFormProject}
+          profile={profile}
+          theme={theme}
+          inAppPreview={Boolean(previewClientFormId) || profile.onboarded}
+          onChangeTheme={setTheme}
+          onSubmitSubmission={handleSubmitClientForm}
+          onExitToWorkspace={() => {
+            setPreviewClientFormId(null)
+            if (urlClientFormId) {
+              setUrlClientFormId(null)
+              const cleanUrl = `${window.location.pathname}`
+              window.history.replaceState({}, '', cleanUrl)
+            }
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="relative z-0 min-h-dvh overflow-x-clip bg-[var(--br-bg)] text-[var(--br-fg)]">
@@ -355,18 +557,21 @@ export function App() {
 
       <Navbar
         isAuthenticated={profile.onboarded}
-        scrolled={scrolled}
         theme={theme}
         activeRoute={activeRoute}
         sidebarOpen={sidebarOpen}
-        profile={profile}
-        activeProjectTitle={profile.onboarded ? activeProject?.title : undefined}
-        activeIteration={profile.onboarded ? activeProject?.iteration : undefined}
+        tutorialActive={tutorialActive}
         onChangeTheme={setTheme}
         onNavigate={handleNavigate}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
         onNewBrief={handleNewBrief}
+        onReplayTutorial={() => startTutorialFromComposer('replay')}
         onSignOut={() => {
+          setTutorialActive(false)
+          if (tutorialTimerRef.current) {
+            window.clearTimeout(tutorialTimerRef.current)
+            tutorialTimerRef.current = null
+          }
           setProfile((prev) => ({ ...prev, onboarded: false }))
           setActiveRoute('workspace')
           window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -394,6 +599,7 @@ export function App() {
           }}
           onNewBrief={handleNewBrief}
           onDeleteProject={handleDeleteProject}
+          onViewResponse={(p) => setResponseProjectId(p.id)}
         />
       ) : (
         <div className="flex min-h-dvh w-full">
@@ -402,6 +608,7 @@ export function App() {
             theme={theme}
             projects={projects}
             activeId={activeProject.id}
+            onOpenSidebar={() => setSidebarOpen(true)}
             onSelectProject={(id) => {
               setActiveId(id)
               setSplitPulseKey((k) => k + 1)
@@ -416,6 +623,7 @@ export function App() {
             onRenameProject={handleRenameProject}
             onDuplicateProject={handleDuplicateProject}
             onDeleteProject={handleDeleteProject}
+            onViewResponse={(p) => setResponseProjectId(p.id)}
           />
 
           <main className="min-w-0 flex-1">
@@ -442,7 +650,6 @@ export function App() {
                   splitPulseKey={splitPulseKey}
                   onReanalyzeText={handleReanalyzeOriginal}
                   onMoveReviewItem={handleMoveReviewItem}
-                  onReplaySplit={() => setSplitPulseKey((k) => k + 1)}
                 />
 
                 <EditableDraftSection
@@ -451,9 +658,13 @@ export function App() {
                     updateActiveProject((prev) => ({
                       ...prev,
                       ...patch,
+                      interactiveQuestions: patch.questions
+                        ? syncInteractiveQuestions(prev, patch.questions, profile)
+                        : prev.interactiveQuestions,
                     }))
                   }
                   onOpenFormPreview={() => setFormPreviewOpen(true)}
+                  onViewResponse={() => setResponseProjectId(activeProject.id)}
                 />
 
                 <ProjectTrackersSection
@@ -481,6 +692,25 @@ export function App() {
           onOpenChange={setFormPreviewOpen}
           project={activeProject}
           onApplyClientFormAnswers={handleSubmitFollowUp}
+          onOpenClientLink={() => setPreviewClientFormId(activeProject.id)}
+        />
+      )}
+
+      <ClientResponseDialog
+        open={Boolean(responseProject)}
+        onOpenChange={(open) => {
+          if (!open) setResponseProjectId(null)
+        }}
+        project={responseProject}
+        onApplyToFollowUp={applyFollowUpToProject}
+      />
+
+      {profile.onboarded && activeRoute === 'workspace' && activeProject && tutorialActive && (
+        <ClarifiTutorialGuide
+          active={tutorialActive}
+          projectStage={activeProject.stage}
+          onComplete={handleFinishTutorial}
+          onSkip={handleFinishTutorial}
         />
       )}
     </div>

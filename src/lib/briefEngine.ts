@@ -1,15 +1,35 @@
 import type {
   BriefAttachment,
   BriefProject,
+  ClientFormSubmission,
   DraftQuestion,
   FreelancerProfile,
   GuidedAnswers,
+  InteractiveQuestion,
+  QuestionnaireOption,
   ReviewItem,
   TextHighlight,
   TrackerCategory,
   TrackerFact,
   TrackerTodo,
 } from '@/types/brief'
+
+export function buildShareUrl(projectId: string): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://clarifi.app'
+  return `${origin}/?client-form=${encodeURIComponent(projectId)}`
+}
+
+export function normalizeShareUrl(projectId: string, currentUrl?: string): string {
+  if (
+    currentUrl &&
+    typeof window !== 'undefined' &&
+    currentUrl.startsWith(window.location.origin) &&
+    currentUrl.includes('client-form=')
+  ) {
+    return currentUrl
+  }
+  return buildShareUrl(projectId)
+}
 
 export const DEFAULT_GUIDED_ANSWERS: GuidedAnswers = {
   pricingModel: 'Fixed scope',
@@ -184,6 +204,7 @@ export function analyzeClientRequest(params: {
   confirmedFacts: TrackerFact[]
   todoItems: TrackerTodo[]
   questions: DraftQuestion[]
+  interactiveQuestions: InteractiveQuestion[]
   draftIntro: string
   draftClosing: string
 } {
@@ -471,6 +492,14 @@ export function analyzeClientRequest(params: {
     Consultative: `As soon as we clarify these points, I'll update the scope checklist and send over a locked project plan with exact dates and deliverables.`,
   }
 
+  const slicedQuestions = questions.slice(0, 6)
+  const interactiveQuestions = generateInteractiveQuestions({
+    questions: slicedQuestions,
+    rawText,
+    guided,
+    profile,
+  })
+
   return {
     highlights: dedupeHighlights(highlights),
     reviewItems: reviewItems.map((item) => {
@@ -491,10 +520,227 @@ export function analyzeClientRequest(params: {
     }),
     confirmedFacts,
     todoItems,
-    questions: questions.slice(0, 6),
+    questions: slicedQuestions,
+    interactiveQuestions,
     draftIntro: greetingByTone[profile.tone],
     draftClosing: closingByTone[profile.tone],
   }
+}
+
+interface McqBlueprint {
+  pattern: RegExp
+  helperText: string
+  options: QuestionnaireOption[]
+  allowMultiple?: boolean
+  allowCustomInput?: boolean
+  placeholder?: string
+}
+
+const MCQ_BLUEPRINTS: McqBlueprint[] = [
+  {
+    pattern: /\b(launch|target date|deadline|asap|quickly|turnaround|timeline|schedule)\b/i,
+    helperText: 'Helps us map sprint milestones and review windows accurately.',
+    allowCustomInput: true,
+    placeholder: 'Exact target date or upcoming event milestone (optional)...',
+    options: [
+      { id: 'sprint', label: 'As soon as possible (2–3 weeks)', hint: 'Fast-tracked focused delivery' },
+      { id: 'standard', label: 'Within 4–6 weeks', hint: 'Standard collaborative pace' },
+      { id: 'event', label: 'Tied to a specific event or launch date', hint: 'Share the date below' },
+      { id: 'flexible', label: 'Flexible — let’s plan realistic dates together' },
+    ],
+  },
+  {
+    pattern: /\b(budget|pricing|cost|invest|milestone|payment)\b/i,
+    helperText: 'Aligns deliverables and polish with your planned investment band.',
+    allowCustomInput: true,
+    placeholder: 'Any specific ceiling or milestone split preference (optional)...',
+    options: [
+      { id: 'mvp', label: '$1.5k – $3k · Focused Sprint' },
+      { id: 'core', label: '$3k – $6k · Full Custom Build' },
+      { id: 'flagship', label: '$6k – $12k+ · Flagship Studio Scope' },
+      { id: 'open', label: 'Milestone-based / Recommend best tier' },
+    ],
+  },
+  {
+    pattern: /\b(pages?|screens?|views?|sitemap|templates?)\b/i,
+    helperText: 'Defines exact scope so nothing surprises you mid-project.',
+    allowCustomInput: true,
+    placeholder: 'List specific extra pages or screens you already have in mind...',
+    options: [
+      { id: 'lean', label: '1–3 core pages / screens', hint: 'Landing + key conversion flow' },
+      { id: 'studio', label: '4–6 tailored pages', hint: 'Complete marketing or studio presence' },
+      { id: 'expanded', label: '7–12+ pages or app views', hint: 'Multi-flow product or content hub' },
+      { id: 'advise', label: 'Recommend optimal structure for our goal' },
+    ],
+  },
+  {
+    pattern: /\b(copy|copywriting|content|imagery|photos|assets|media)\b/i,
+    helperText: 'Clarifies handoff readiness before design sprints kick off.',
+    allowCustomInput: true,
+    placeholder: 'Any existing Figma, Drive, or copy links to mention (optional)...',
+    options: [
+      { id: 'ready', label: 'Final copy & visuals are ready now' },
+      { id: 'rough', label: 'Rough notes ready — would love light polish' },
+      { id: 'create', label: 'Need full copywriting & art direction included' },
+      { id: 'hybrid', label: 'Mix of existing brand assets + new creation' },
+    ],
+  },
+  {
+    pattern: /\b(modern|clean|simple|aesthetic|style|visual|vibe|brand|look)\b/i,
+    helperText: 'Gives us a clear aesthetic compass before exploring layouts.',
+    allowCustomInput: true,
+    placeholder: 'Drop 1–2 website/product URLs whose look you love (optional)...',
+    options: [
+      { id: 'minimal', label: 'Minimal & Editorial', hint: 'High whitespace, crisp typography' },
+      { id: 'architectural', label: 'Bold & Architectural', hint: 'Structured grid, confident contrast' },
+      { id: 'tactile', label: 'Warm & Fluid', hint: 'Tactile surfaces & subtle motion' },
+      { id: 'tech', label: 'Modern SaaS / High-Precision', hint: 'Product-first clarity' },
+    ],
+  },
+  {
+    pattern: /\b(sign-?off|approv|revisions?|decision-?maker|stakeholder)\b/i,
+    helperText: 'Keeps feedback rounds predictable and kickoff smooth.',
+    allowCustomInput: true,
+    placeholder: 'Names/roles of anyone joining reviews (optional)...',
+    options: [
+      { id: 'solo', label: 'Just me — fast direct sign-off' },
+      { id: 'partners', label: '2–3 co-founders / core partners' },
+      { id: 'committee', label: 'Wider team or leadership review' },
+    ],
+  },
+]
+
+export function generateInteractiveQuestions({
+  questions,
+  rawText,
+  guided,
+  profile,
+}: {
+  questions: DraftQuestion[]
+  rawText: string
+  guided: GuidedAnswers
+  profile: FreelancerProfile
+}): InteractiveQuestion[] {
+  const included = questions.filter((q) => q.included)
+  const items: InteractiveQuestion[] = included.map((q) => {
+    const matched = MCQ_BLUEPRINTS.find((rule) => rule.pattern.test(`${q.question} ${q.reason}`))
+    if (matched) {
+      return {
+        id: q.id,
+        kind: 'mcq',
+        prompt: q.question,
+        helperText: matched.helperText,
+        category: q.category,
+        source: 'original-draft',
+        required: q.priority === 'high',
+        options: matched.options,
+        allowMultiple: matched.allowMultiple,
+        allowCustomInput: matched.allowCustomInput,
+        placeholder: matched.placeholder,
+      }
+    }
+
+    return {
+      id: q.id,
+      kind: 'text',
+      prompt: q.question,
+      helperText:
+        q.reason && !q.reason.startsWith('Missing decision')
+          ? q.reason
+          : 'Share concrete details, constraints, or links in your own words.',
+      category: q.category,
+      source: 'original-draft',
+      required: q.priority === 'high',
+      placeholder: 'Write your answer here — short bullets or rough notes are great...',
+    }
+  })
+
+  // Creative AI Deep-Dive extras contextualized to project brief & freelancer discipline
+  const combined = `${rawText} ${included.map((i) => i.question).join(' ')}`
+  const deepDives: InteractiveQuestion[] = [
+    {
+      id: 'ai-deep-impression',
+      kind: 'mcq',
+      prompt: 'When someone lands on the finished project for 5 seconds, what should click immediately?',
+      helperText: 'Pick up to 2 priorities that define success for this release.',
+      category: 'Goals & Audience',
+      source: 'ai-deep-dive',
+      required: false,
+      allowMultiple: true,
+      allowCustomInput: true,
+      placeholder: 'Or describe your ideal visitor reaction in one sentence...',
+      options: [
+        { id: 'trust', label: 'Instant craft & studio credibility' },
+        { id: 'conversion', label: 'Crystal-clear path to reach out / book' },
+        { id: 'differentiation', label: 'Unmistakably different from competitors' },
+        { id: 'clarity', label: 'Zero confusion about what we offer' },
+      ],
+    },
+    {
+      id: 'ai-deep-anti-pattern',
+      kind: 'text',
+      prompt: 'Any reference links you admire — or anything from your current setup you want to avoid repeating?',
+      helperText: `Tailored for ${profile.discipline} kickoff calibration (${guided.pricingModel.toLowerCase()}).`,
+      category: 'Goals & Audience',
+      source: 'ai-deep-dive',
+      required: false,
+      placeholder: 'e.g., “Love linear.app’s typography; avoid cluttered stock photos or slow popups.”',
+    },
+  ]
+
+  if (!/\b(cms|handoff|maintain|update|hosting|analytics)\b/i.test(combined)) {
+    deepDives.push({
+      id: 'ai-deep-handoff',
+      kind: 'mcq',
+      prompt: 'After launch, how do you envision updating content or new items?',
+      helperText: 'Ensures we architect the right editing or handoff workflow from day one.',
+      category: 'Constraints & Assets',
+      source: 'ai-deep-dive',
+      required: false,
+      options: [
+        { id: 'cms', label: 'Self-serve CMS / easy visual editor for our team' },
+        { id: 'code', label: 'Clean code / Figma handoff to internal devs' },
+        { id: 'retainer', label: 'Occasional updates handled together post-launch' },
+        { id: 'static', label: 'Mostly set-and-forget once live' },
+      ],
+    })
+  }
+
+  return [...items, ...deepDives].slice(0, 8)
+}
+
+export function syncInteractiveQuestions(
+  project: BriefProject,
+  nextQuestions: DraftQuestion[],
+  profile?: FreelancerProfile,
+): InteractiveQuestion[] {
+  const effectiveProfile: FreelancerProfile = profile ?? {
+    name: 'Alex Rivera',
+    email: 'alex@clarifi.app',
+    studioName: 'Clarifi Studio',
+    discipline: 'Product & UI/UX Design',
+    services: [],
+    typicalClient: 'Startups',
+    tone: 'Consultative',
+    onboarded: true,
+  }
+  return generateInteractiveQuestions({
+    questions: nextQuestions,
+    rawText: project.originalText,
+    guided: project.guidedAnswers,
+    profile: effectiveProfile,
+  })
+}
+
+export function formatSubmissionAsReply(submission: ClientFormSubmission): string {
+  const lines = submission.answers
+    .map((ans) => {
+      const choices = ans.selectedLabels?.join(', ')
+      const detail = [choices, ans.textValue].filter(Boolean).join(' — ')
+      return detail ? `${ans.prompt}: ${detail}` : null
+    })
+    .filter(Boolean)
+  return lines.join('\n')
 }
 
 /**
@@ -505,12 +751,13 @@ export function syncReviewItemMove(
   project: BriefProject,
   itemId: string,
   targetStatus: ReviewItem['status'],
-): Pick<BriefProject, 'reviewItems' | 'questions' | 'confirmedFacts' | 'todoItems'> {
+): Pick<BriefProject, 'reviewItems' | 'questions' | 'interactiveQuestions' | 'confirmedFacts' | 'todoItems'> {
   const targetItem = project.reviewItems.find((r) => r.id === itemId)
   if (!targetItem || targetItem.status === targetStatus) {
     return {
       reviewItems: project.reviewItems,
       questions: project.questions,
+      interactiveQuestions: project.interactiveQuestions,
       confirmedFacts: project.confirmedFacts,
       todoItems: project.todoItems,
     }
@@ -636,6 +883,7 @@ export function syncReviewItemMove(
   return {
     reviewItems: nextReviewItems,
     questions: nextQuestions,
+    interactiveQuestions: syncInteractiveQuestions(project, nextQuestions),
     confirmedFacts: nextConfirmed,
     todoItems: nextTodos,
   }
@@ -682,7 +930,7 @@ export function createInitialSeedProjects(profile: FreelancerProfile): BriefProj
           summaryNote: 'Brand assets and screenshot archive confirmed for tomorrow morning.',
         },
       ],
-      shareUrl: 'https://clarifi.app/f/pulsemetric-mvp-8k2a',
+      shareUrl: buildShareUrl('proj-seed-1'),
     },
   ]
 }
