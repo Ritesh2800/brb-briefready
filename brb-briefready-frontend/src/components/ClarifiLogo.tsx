@@ -223,6 +223,7 @@ export function ClarifiHexagon({
 interface ClarifiBrandProps {
   scrolled: boolean
   expressionKey: number
+  mascotDetached?: boolean
   onClick: () => void
 }
 
@@ -231,8 +232,14 @@ interface ClarifiBrandProps {
  * - At top: large bold navy-to-aqua `clarifi` text with proportional Hexagon perched over the `i`
  * - On scroll: text retracts smoothly with zero grey crossfade while the single persistent
  *   Hexagon bounces up cleanly to 36px with a cheerful wink expression
+ * - During first-time tutorial: the Hexagon detaches out of the `i` dot to guide the user
  */
-export function ClarifiBrand({ scrolled, expressionKey, onClick }: ClarifiBrandProps) {
+export function ClarifiBrand({
+  scrolled,
+  expressionKey,
+  mascotDetached = false,
+  onClick,
+}: ClarifiBrandProps) {
   return (
     <motion.button
       type="button"
@@ -271,11 +278,32 @@ export function ClarifiBrand({ scrolled, expressionKey, onClick }: ClarifiBrandP
           scrolled ? '' : 'pb-[3.5px]'
         }`}
       >
-        <ClarifiHexagon
-          size={scrolled ? 36 : 13.5}
-          bounceUp={scrolled}
-          expressionKey={expressionKey}
-        />
+        <span
+          data-tutorial-target="logo-home"
+          className="relative inline-flex items-center justify-center"
+        >
+          <motion.span
+            initial={false}
+            animate={{
+              opacity: mascotDetached ? 0 : 1,
+              scale: mascotDetached ? 0.35 : 1,
+            }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="inline-flex"
+          >
+            <ClarifiHexagon
+              size={scrolled ? 36 : 13.5}
+              bounceUp={scrolled}
+              expressionKey={expressionKey}
+            />
+          </motion.span>
+          {mascotDetached && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-0 m-auto size-2.5 animate-pulse rounded-full border border-cyan-500/60 bg-cyan-400/20"
+            />
+          )}
+        </span>
         <motion.span
           aria-hidden
           initial={false}

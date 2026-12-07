@@ -30,10 +30,12 @@ interface NavbarProps {
   profile: FreelancerProfile
   activeProjectTitle?: string
   activeIteration?: number
+  tutorialActive?: boolean
   onChangeTheme: (next: ThemeMode) => void
   onNavigate: (route: NavRoute) => void
   onToggleSidebar: () => void
   onNewBrief: () => void
+  onReplayTutorial?: () => void
   onSignOut: () => void
 }
 
@@ -53,10 +55,12 @@ export function Navbar({
   profile,
   activeProjectTitle,
   activeIteration,
+  tutorialActive = false,
   onChangeTheme,
   onNavigate,
   onToggleSidebar,
   onNewBrief,
+  onReplayTutorial,
   onSignOut,
 }: NavbarProps) {
   // Play a cheerful expression whenever scrolling toggles into or out of the hexagon state
@@ -117,6 +121,7 @@ export function Navbar({
           <ClarifiBrand
             scrolled={scrolled}
             expressionKey={hexExprTick}
+            mascotDetached={tutorialActive}
             onClick={() => {
               setHexExprTick((k) => k + 1)
               if (scrolled) window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -321,7 +326,21 @@ export function Navbar({
                     ? `Active: ${activeProjectTitle} · Iteration ${activeIteration ?? 0}/2`
                     : 'No integrations required · Frontend prototype'}
                 </span>
-                <span className="font-mono">Press Esc to close</span>
+                <div className="flex items-center gap-3">
+                  {isAuthenticated && onReplayTutorial && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onReplayTutorial()
+                      }}
+                      className="cursor-pointer rounded-full border border-black/[0.08] bg-neutral-100/80 px-3 py-1 font-medium text-neutral-700 transition-colors hover:bg-neutral-200/80 hover:text-neutral-950 dark:border-white/12 dark:bg-white/[0.08] dark:text-neutral-200 dark:hover:bg-white/[0.14]"
+                    >
+                      Replay guide tour
+                    </button>
+                  )}
+                  <span className="font-mono">Press Esc to close</span>
+                </div>
               </div>
             </motion.nav>
           </motion.div>

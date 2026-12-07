@@ -312,6 +312,7 @@ export function SplitReviewStage({
               className="flex flex-col"
             >
               <div
+                data-tutorial-target={`review-${col.status}`}
                 className={`br-card-shadow flex h-full flex-col overflow-hidden rounded-[24px] border border-black/[0.07] bg-white/95 p-4 backdrop-blur-md transition-[box-shadow,border-color] duration-150 dark:border-white/10 dark:bg-[#0e1013]/95 ${
                   isOver ? col.dropHighlight : ''
                 }`}

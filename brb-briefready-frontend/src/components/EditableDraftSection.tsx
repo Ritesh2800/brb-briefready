@@ -162,6 +162,7 @@ export function EditableDraftSection({
 
   return (
     <motion.section
+      data-tutorial-target="editable-draft"
       aria-label="Editable AI Draft & Client Questions"
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
@@ -340,7 +341,10 @@ export function EditableDraftSection({
       )}
 
       {/* Action Row: Button-local Liquid Glass after-effect + gather ripple (no success toast clutter) */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4 dark:border-white/[0.08]">
+      <div
+        data-tutorial-target="editable-draft-actions"
+        className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4 dark:border-white/[0.08]"
+      >
         <div className="flex flex-wrap items-center gap-2.5">
           <GlassButton
             size="md"

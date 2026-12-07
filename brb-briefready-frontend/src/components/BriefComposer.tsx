@@ -145,10 +145,11 @@ export function BriefComposer({
           <span className="mr-1 font-mono text-[11px] text-neutral-400 dark:text-neutral-500">
             Try sample:
           </span>
-          {SAMPLE_PRESETS.map((preset) => (
+          {SAMPLE_PRESETS.map((preset, idx) => (
             <button
               key={preset.id}
               type="button"
+              data-tutorial-sample={idx === 0 ? 'true' : undefined}
               onClick={() => applyPreset(preset.id)}
               className="cursor-pointer rounded-full border border-black/[0.07] bg-white/95 px-3 py-1 text-xs font-medium text-neutral-700 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:border-black/20 hover:text-neutral-950 active:scale-[0.97] dark:border-white/10 dark:bg-neutral-900/90 dark:text-neutral-300 dark:hover:border-white/25 dark:hover:text-white"
             >
@@ -159,6 +160,7 @@ export function BriefComposer({
 
         {/* Compact Claude/ChatGPT-proportioned Centered Composer Box */}
         <div
+          data-tutorial-target="composer-card"
           onDragOver={(e) => {
             e.preventDefault()
             setDragging(true)
@@ -195,6 +197,7 @@ export function BriefComposer({
 
           {/* Claude/ChatGPT compact height prompt textarea */}
           <textarea
+            data-tutorial-target="composer-input"
             aria-label="Paste client project request"
             rows={3}
             value={text}
@@ -277,32 +280,34 @@ export function BriefComposer({
               </div>
             </div>
 
-            <GlassActionButton
-              aria-label="Continue & Split Review"
-              resetKey={actionResetKey}
-              size="lg"
-              material="tinted"
-              className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
-              pendingLabel="Auditing brief"
-              successLabel="Analyzed"
-              onAction={runAnalysis}
-              onActionError={() => setActionResetKey((k) => k + 1)}
-              sweep={{
-                from: 'center',
-                colors: BRIEF_SWEEP_COLORS,
-                change: () => {
-                  onAnalyze({
-                    title: title.trim() || 'Untitled Client Brief',
-                    clientName: clientName.trim() || 'Client Request',
-                    rawText: text.trim(),
-                    attachments,
-                    guided,
-                  })
-                },
-              }}
-            >
-              Continue & Split Review
-            </GlassActionButton>
+            <div data-tutorial-target="composer-submit">
+              <GlassActionButton
+                aria-label="Continue & Split Review"
+                resetKey={actionResetKey}
+                size="lg"
+                material="tinted"
+                className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
+                pendingLabel="Auditing brief"
+                successLabel="Analyzed"
+                onAction={runAnalysis}
+                onActionError={() => setActionResetKey((k) => k + 1)}
+                sweep={{
+                  from: 'center',
+                  colors: BRIEF_SWEEP_COLORS,
+                  change: () => {
+                    onAnalyze({
+                      title: title.trim() || 'Untitled Client Brief',
+                      clientName: clientName.trim() || 'Client Request',
+                      rawText: text.trim(),
+                      attachments,
+                      guided,
+                    })
+                  },
+                }}
+              >
+                Continue & Split Review
+              </GlassActionButton>
+            </div>
           </div>
         </div>
 

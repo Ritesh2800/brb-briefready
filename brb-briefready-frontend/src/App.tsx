@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { AuthOnboarding } from '@/components/AuthOnboarding'
 import { BriefComposer } from '@/components/BriefComposer'
+import { ClarifiTutorialGuide } from '@/components/ClarifiTutorialGuide'
 import { ClientFormPreviewDialog } from '@/components/ClientFormPreviewDialog'
 import { CursorGridBackdrop } from '@/components/CursorGridBackdrop'
 import { EditableDraftSection } from '@/components/EditableDraftSection'
@@ -32,6 +33,7 @@ import type {
 const STORAGE_PROFILE_KEY = 'briefready_profile_v1'
 const STORAGE_PROJECTS_KEY = 'briefready_projects_v1'
 const STORAGE_THEME_KEY = 'briefready_theme_v1'
+const STORAGE_TUTORIAL_KEY = 'briefready_tutorial_done_v1'
 
 const DEFAULT_PROFILE: FreelancerProfile = {
   name: '',
@@ -108,6 +110,14 @@ export function App() {
   const [scrolled, setScrolled] = useState(false)
   const [splitPulseKey, setSplitPulseKey] = useState(1)
   const [formPreviewOpen, setFormPreviewOpen] = useState(false)
+  const [tutorialDone, setTutorialDone] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_TUTORIAL_KEY) === 'true'
+    } catch {
+      return false
+    }
+  })
+  const [tutorialActive, setTutorialActive] = useState(false)
 
   // Keep DOM theme synchronized: force Light Theme while on Login/Signup/Onboarding,
   // and apply the freelancer's chosen Light/Dark theme once inside the workspace
@@ -147,10 +157,47 @@ export function App() {
     setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? updater(p) : p)))
   }
 
-  const handleCompleteOnboarding = (nextProfile: FreelancerProfile) => {
+  const startTutorialFromComposer = () => {
+    const existingComposer = projects.find(
+      (p) => p.stage === 'composer' && !p.originalText.trim(),
+    )
+    if (existingComposer) {
+      setActiveId(existingComposer.id)
+    } else {
+      const fresh = createEmptyComposerProject()
+      setProjects((prev) => [fresh, ...prev])
+      setActiveId(fresh.id)
+    }
+    setActiveRoute('workspace')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.setTimeout(() => {
+      setTutorialActive(true)
+    }, 380)
+  }
+
+  const handleFinishTutorial = () => {
+    setTutorialActive(false)
+    setTutorialDone(true)
+    try {
+      localStorage.setItem(STORAGE_TUTORIAL_KEY, 'true')
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleCompleteOnboarding = (
+    nextProfile: FreelancerProfile,
+    meta?: { source: 'signup' | 'login' | 'demo' },
+  ) => {
     setProfile(nextProfile)
     applyDomTheme(theme)
     window.scrollTo({ top: 0, behavior: 'smooth' })
+
+    const shouldLaunchTutorial =
+      meta?.source === 'signup' || (!tutorialDone && meta?.source === 'demo')
+    if (shouldLaunchTutorial) {
+      startTutorialFromComposer()
+    }
   }
 
   const handleNewBrief = () => {
@@ -362,11 +409,14 @@ export function App() {
         profile={profile}
         activeProjectTitle={profile.onboarded ? activeProject?.title : undefined}
         activeIteration={profile.onboarded ? activeProject?.iteration : undefined}
+        tutorialActive={tutorialActive}
         onChangeTheme={setTheme}
         onNavigate={handleNavigate}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
         onNewBrief={handleNewBrief}
+        onReplayTutorial={startTutorialFromComposer}
         onSignOut={() => {
+          setTutorialActive(false)
           setProfile((prev) => ({ ...prev, onboarded: false }))
           setActiveRoute('workspace')
           window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -481,6 +531,15 @@ export function App() {
           onOpenChange={setFormPreviewOpen}
           project={activeProject}
           onApplyClientFormAnswers={handleSubmitFollowUp}
+        />
+      )}
+
+      {profile.onboarded && activeRoute === 'workspace' && activeProject && tutorialActive && (
+        <ClarifiTutorialGuide
+          active={tutorialActive}
+          projectStage={activeProject.stage}
+          onComplete={handleFinishTutorial}
+          onSkip={handleFinishTutorial}
         />
       )}
     </div>
