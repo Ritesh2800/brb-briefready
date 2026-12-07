@@ -1,4 +1,169 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+
+interface AmbientSpot {
+  id: string
+  position: CSSProperties
+  width: number
+  height: number
+  tilt: number
+  outerRadius: string
+  outerBackground: string
+  outerAnimClass: string
+  coreTop: string
+  coreLeft: string
+  coreWidth: string
+  coreHeight: string
+  coreRadius: string
+  coreAnimClass: string
+}
+
+const ORGANIC_RADII = [
+  '42% 58% 64% 36% / 48% 38% 62% 52%',
+  '58% 42% 38% 62% / 44% 60% 40% 56%',
+  '38% 62% 54% 46% / 62% 36% 64% 38%',
+  '64% 36% 48% 52% / 38% 56% 44% 62%',
+  '46% 54% 36% 64% / 56% 44% 58% 42%',
+]
+
+function randBetween(min: number, max: number): number {
+  return min + Math.random() * (max - min)
+}
+
+function pick<T>(items: T[]): T {
+  return items[Math.floor(Math.random() * items.length)]!
+}
+
+function createScatteredSpots(): AmbientSpot[] {
+  const outerVariants = [
+    // Exact center-spot brightness & opacity (0.2 / 0.13 and 0.2 / 0.12), with natural off-center focal falloff
+    'radial-gradient(ellipse 92% 76% at 42% 46%, rgba(96, 165, 250, 0.2) 0%, rgba(186, 230, 253, 0.13) 48%, transparent 74%)',
+    'radial-gradient(ellipse 88% 78% at 58% 44%, rgba(56, 189, 248, 0.2) 0%, rgba(147, 197, 253, 0.12) 50%, transparent 76%)',
+    'radial-gradient(ellipse 94% 72% at 46% 56%, rgba(96, 165, 250, 0.2) 0%, rgba(186, 230, 253, 0.13) 48%, transparent 74%)',
+    'radial-gradient(ellipse 86% 80% at 54% 52%, rgba(56, 189, 248, 0.2) 0%, rgba(147, 197, 253, 0.12) 50%, transparent 76%)',
+  ]
+
+  // Four well-spaced, randomized peripheral spots + one smaller floating wisp (never touching the 50% center spotlight)
+  const spots: AmbientSpot[] = [
+    {
+      id: 'spot-upper-left',
+      position: {
+        top: `${randBetween(3, 14).toFixed(1)}%`,
+        left: `${randBetween(2, 16).toFixed(1)}%`,
+      },
+      width: Math.round(randBetween(305, 375)),
+      height: Math.round(randBetween(185, 235)),
+      tilt: Math.round(randBetween(-32, -8)),
+      outerRadius: pick(ORGANIC_RADII),
+      outerBackground: outerVariants[0],
+      outerAnimClass: 'clarifi-blob-ambient-a',
+      coreTop: `${randBetween(16, 28).toFixed(0)}%`,
+      coreLeft: `${randBetween(14, 28).toFixed(0)}%`,
+      coreWidth: '52%',
+      coreHeight: '60%',
+      coreRadius: pick(ORGANIC_RADII),
+      coreAnimClass: 'clarifi-blob-ambient-core-a',
+    },
+    {
+      id: 'spot-right-drift',
+      position: {
+        top: `${randBetween(12, 30).toFixed(1)}%`,
+        right: `${randBetween(2, 13).toFixed(1)}%`,
+      },
+      width: Math.round(randBetween(215, 265)),
+      height: Math.round(randBetween(295, 360)),
+      tilt: Math.round(randBetween(8, 30)),
+      outerRadius: pick(ORGANIC_RADII),
+      outerBackground: outerVariants[1],
+      outerAnimClass: 'clarifi-blob-ambient-b',
+      coreTop: `${randBetween(20, 34).toFixed(0)}%`,
+      coreLeft: `${randBetween(16, 28).toFixed(0)}%`,
+      coreWidth: '58%',
+      coreHeight: '48%',
+      coreRadius: pick(ORGANIC_RADII),
+      coreAnimClass: 'clarifi-blob-ambient-core-b',
+    },
+    {
+      id: 'spot-lower-left',
+      position: {
+        bottom: `${randBetween(12, 28).toFixed(1)}%`,
+        left: `${randBetween(4, 18).toFixed(1)}%`,
+      },
+      width: Math.round(randBetween(295, 355)),
+      height: Math.round(randBetween(190, 240)),
+      tilt: Math.round(randBetween(10, 32)),
+      outerRadius: pick(ORGANIC_RADII),
+      outerBackground: outerVariants[2],
+      outerAnimClass: 'clarifi-blob-ambient-c',
+      coreTop: `${randBetween(16, 28).toFixed(0)}%`,
+      coreLeft: `${randBetween(18, 32).toFixed(0)}%`,
+      coreWidth: '52%',
+      coreHeight: '60%',
+      coreRadius: pick(ORGANIC_RADII),
+      coreAnimClass: 'clarifi-blob-ambient-core-a',
+    },
+    {
+      id: 'spot-bottom-right',
+      position: {
+        bottom: `${randBetween(3, 15).toFixed(1)}%`,
+        right: `${randBetween(6, 22).toFixed(1)}%`,
+      },
+      width: Math.round(randBetween(315, 385)),
+      height: Math.round(randBetween(180, 230)),
+      tilt: Math.round(randBetween(-28, -6)),
+      outerRadius: pick(ORGANIC_RADII),
+      outerBackground: outerVariants[3],
+      outerAnimClass: 'clarifi-blob-ambient-d',
+      coreTop: `${randBetween(16, 28).toFixed(0)}%`,
+      coreLeft: `${randBetween(16, 30).toFixed(0)}%`,
+      coreWidth: '52%',
+      coreHeight: '60%',
+      coreRadius: pick(ORGANIC_RADII),
+      coreAnimClass: 'clarifi-blob-ambient-core-b',
+    },
+    // Subtle 5th asymmetrical accent either upper-right-inward or lower-left-inward
+    Math.random() > 0.5
+      ? {
+          id: 'spot-accent-wisp',
+          position: {
+            top: `${randBetween(2, 9).toFixed(1)}%`,
+            right: `${randBetween(18, 29).toFixed(1)}%`,
+          },
+          width: Math.round(randBetween(215, 265)),
+          height: Math.round(randBetween(135, 175)),
+          tilt: Math.round(randBetween(-18, 18)),
+          outerRadius: pick(ORGANIC_RADII),
+          outerBackground: outerVariants[0],
+          outerAnimClass: 'clarifi-blob-ambient-b',
+          coreTop: '22%',
+          coreLeft: '24%',
+          coreWidth: '50%',
+          coreHeight: '56%',
+          coreRadius: pick(ORGANIC_RADII),
+          coreAnimClass: 'clarifi-blob-ambient-core-a',
+        }
+      : {
+          id: 'spot-accent-wisp',
+          position: {
+            bottom: `${randBetween(3, 10).toFixed(1)}%`,
+            left: `${randBetween(22, 33).toFixed(1)}%`,
+          },
+          width: Math.round(randBetween(215, 265)),
+          height: Math.round(randBetween(135, 175)),
+          tilt: Math.round(randBetween(-18, 18)),
+          outerRadius: pick(ORGANIC_RADII),
+          outerBackground: outerVariants[1],
+          outerAnimClass: 'clarifi-blob-ambient-c',
+          coreTop: '22%',
+          coreLeft: '24%',
+          coreWidth: '50%',
+          coreHeight: '56%',
+          coreRadius: pick(ORGANIC_RADII),
+          coreAnimClass: 'clarifi-blob-ambient-core-b',
+        },
+  ]
+
+  return spots
+}
 
 /**
  * Smooth cursor-reactive background grid:
@@ -9,6 +174,7 @@ import { useEffect, useRef } from 'react'
 export function CursorGridBackdrop() {
   const spotlightRef = useRef<HTMLDivElement>(null)
   const glowRef = useRef<HTMLDivElement>(null)
+  const [ambientSpots] = useState<AmbientSpot[]>(() => createScatteredSpots())
 
   useEffect(() => {
     const spot = spotlightRef.current
@@ -143,7 +309,7 @@ export function CursorGridBackdrop() {
 
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-      {/* Light mode: compact dynamic blue gradients at the center and all four corners */}
+      {/* Light mode: compact dynamic blue spotlight at center + randomized organic ambient washes */}
       <div className="absolute inset-0 opacity-100 blur-2xl dark:hidden">
         {/* Center dynamic blue hourglass orbs */}
         <div
@@ -168,69 +334,39 @@ export function CursorGridBackdrop() {
           }}
         />
 
-        {/* Top-Left corner dynamic blue gradient pair */}
-        <div
-          className="clarifi-backdrop-blob clarifi-blob-corner-tl absolute -top-10 -left-10 h-[230px] w-[270px] rounded-full will-change-transform"
-          style={{
-            background:
-              'radial-gradient(ellipse at center, rgba(96, 165, 250, 0.21) 0%, rgba(186, 230, 253, 0.13) 46%, transparent 72%)',
-          }}
-        />
-        <div
-          className="clarifi-backdrop-blob clarifi-blob-corner-tl-core absolute top-4 left-4 h-[140px] w-[150px] rounded-full will-change-transform"
-          style={{
-            background:
-              'radial-gradient(circle at center, rgba(59, 130, 246, 0.16) 0%, rgba(147, 197, 253, 0.08) 50%, transparent 72%)',
-          }}
-        />
-
-        {/* Top-Right corner dynamic blue gradient pair */}
-        <div
-          className="clarifi-backdrop-blob clarifi-blob-corner-tr absolute -top-10 -right-10 h-[230px] w-[270px] rounded-full will-change-transform"
-          style={{
-            background:
-              'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.21) 0%, rgba(147, 197, 253, 0.12) 46%, transparent 72%)',
-          }}
-        />
-        <div
-          className="clarifi-backdrop-blob clarifi-blob-corner-tr-core absolute top-4 right-4 h-[140px] w-[150px] rounded-full will-change-transform"
-          style={{
-            background:
-              'radial-gradient(circle at center, rgba(59, 130, 246, 0.16) 0%, rgba(186, 230, 253, 0.08) 50%, transparent 72%)',
-          }}
-        />
-
-        {/* Bottom-Left corner dynamic blue gradient pair */}
-        <div
-          className="clarifi-backdrop-blob clarifi-blob-corner-bl absolute -bottom-10 -left-10 h-[230px] w-[270px] rounded-full will-change-transform"
-          style={{
-            background:
-              'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.21) 0%, rgba(147, 197, 253, 0.12) 46%, transparent 72%)',
-          }}
-        />
-        <div
-          className="clarifi-backdrop-blob clarifi-blob-corner-bl-core absolute bottom-4 left-4 h-[140px] w-[150px] rounded-full will-change-transform"
-          style={{
-            background:
-              'radial-gradient(circle at center, rgba(59, 130, 246, 0.16) 0%, rgba(186, 230, 253, 0.08) 50%, transparent 72%)',
-          }}
-        />
-
-        {/* Bottom-Right corner dynamic blue gradient pair */}
-        <div
-          className="clarifi-backdrop-blob clarifi-blob-corner-br absolute -right-10 -bottom-10 h-[230px] w-[270px] rounded-full will-change-transform"
-          style={{
-            background:
-              'radial-gradient(ellipse at center, rgba(96, 165, 250, 0.21) 0%, rgba(186, 230, 253, 0.13) 46%, transparent 72%)',
-          }}
-        />
-        <div
-          className="clarifi-backdrop-blob clarifi-blob-corner-br-core absolute right-4 bottom-4 h-[140px] w-[150px] rounded-full will-change-transform"
-          style={{
-            background:
-              'radial-gradient(circle at center, rgba(59, 130, 246, 0.16) 0%, rgba(147, 197, 253, 0.08) 50%, transparent 72%)',
-          }}
-        />
+        {/* Randomized organic non-circular ambient blue washes matching center spotlight brightness */}
+        {ambientSpots.map((spot) => (
+          <div
+            key={spot.id}
+            className="absolute"
+            style={{
+              ...spot.position,
+              width: spot.width,
+              height: spot.height,
+              transform: `rotate(${spot.tilt}deg)`,
+            }}
+          >
+            <div
+              className={`clarifi-backdrop-blob ${spot.outerAnimClass} h-full w-full will-change-transform`}
+              style={{
+                borderRadius: spot.outerRadius,
+                background: spot.outerBackground,
+              }}
+            />
+            <div
+              className={`clarifi-backdrop-blob ${spot.coreAnimClass} absolute will-change-transform`}
+              style={{
+                top: spot.coreTop,
+                left: spot.coreLeft,
+                width: spot.coreWidth,
+                height: spot.coreHeight,
+                borderRadius: spot.coreRadius,
+                background:
+                  'radial-gradient(ellipse at center, rgba(59, 130, 246, 0.16) 0%, transparent 70%)',
+              }}
+            />
+          </div>
+        ))}
       </div>
       <div
         className="absolute inset-0 opacity-0 blur-3xl dark:opacity-100"

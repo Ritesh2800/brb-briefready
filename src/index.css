@@ -407,123 +407,93 @@
   }
 }
 
-@keyframes clarifi-drift-corner-tl {
-  0% {
-    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+@keyframes clarifi-ambient-float-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.95, 1.04) rotate(0deg);
+    opacity: 0.94;
   }
-  12.5% {
-    transform: translate3d(38vw, 6vh, 0) scale(1.12) rotate(12deg);
+  33% {
+    transform: translate3d(16px, 12px, 0) scale(1.14, 0.94) rotate(11deg);
+    opacity: 1;
   }
-  25% {
-    transform: translate3d(78vw, 2vh, 0) scale(0.96) rotate(24deg);
-  }
-  37.5% {
-    transform: translate3d(72vw, 38vh, 0) scale(1.14) rotate(10deg);
-  }
-  50% {
-    transform: translate3d(76vw, 72vh, 0) scale(0.94) rotate(-10deg);
-  }
-  62.5% {
-    transform: translate3d(38vw, 66vh, 0) scale(1.1) rotate(-20deg);
-  }
-  75% {
-    transform: translate3d(2vw, 70vh, 0) scale(0.96) rotate(-8deg);
-  }
-  87.5% {
-    transform: translate3d(8vw, 35vh, 0) scale(1.12) rotate(6deg);
-  }
-  100% {
-    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  66% {
+    transform: translate3d(-10px, 18px, 0) scale(0.98, 1.15) rotate(-8deg);
+    opacity: 0.96;
   }
 }
 
-@keyframes clarifi-drift-corner-tr {
-  0% {
-    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+@keyframes clarifi-ambient-float-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1.04, 0.96) rotate(0deg);
+    opacity: 0.95;
   }
-  12.5% {
-    transform: translate3d(-40vw, 34vh, 0) scale(1.15) rotate(-14deg);
+  35% {
+    transform: translate3d(-18px, 10px, 0) scale(0.94, 1.14) rotate(-12deg);
+    opacity: 1;
   }
-  25% {
-    transform: translate3d(-78vw, 72vh, 0) scale(0.94) rotate(-26deg);
-  }
-  37.5% {
-    transform: translate3d(-80vw, 36vh, 0) scale(1.12) rotate(-10deg);
-  }
-  50% {
-    transform: translate3d(-78vw, 2vh, 0) scale(0.96) rotate(10deg);
-  }
-  62.5% {
-    transform: translate3d(-38vw, 38vh, 0) scale(1.14) rotate(22deg);
-  }
-  75% {
-    transform: translate3d(-2vw, 72vh, 0) scale(0.95) rotate(12deg);
-  }
-  87.5% {
-    transform: translate3d(-6vw, 36vh, 0) scale(1.1) rotate(4deg);
-  }
-  100% {
-    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  70% {
+    transform: translate3d(10px, -14px, 0) scale(1.12, 0.98) rotate(9deg);
+    opacity: 0.94;
   }
 }
 
-@keyframes clarifi-drift-corner-bl {
-  0% {
-    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+@keyframes clarifi-ambient-float-c {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.96, 1.02) rotate(0deg);
+    opacity: 0.94;
   }
-  12.5% {
-    transform: translate3d(40vw, -6vh, 0) scale(1.12) rotate(-12deg);
+  35% {
+    transform: translate3d(14px, -16px, 0) scale(1.13, 0.95) rotate(-10deg);
+    opacity: 1;
   }
-  25% {
-    transform: translate3d(78vw, -2vh, 0) scale(0.95) rotate(-22deg);
-  }
-  37.5% {
-    transform: translate3d(72vw, -36vh, 0) scale(1.14) rotate(-8deg);
-  }
-  50% {
-    transform: translate3d(76vw, -72vh, 0) scale(0.94) rotate(10deg);
-  }
-  62.5% {
-    transform: translate3d(38vw, -66vh, 0) scale(1.12) rotate(20deg);
-  }
-  75% {
-    transform: translate3d(2vw, -70vh, 0) scale(0.96) rotate(8deg);
-  }
-  87.5% {
-    transform: translate3d(8vw, -34vh, 0) scale(1.1) rotate(-6deg);
-  }
-  100% {
-    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  70% {
+    transform: translate3d(-12px, 10px, 0) scale(0.97, 1.14) rotate(12deg);
+    opacity: 0.96;
   }
 }
 
-@keyframes clarifi-drift-corner-br {
-  0% {
-    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+@keyframes clarifi-ambient-float-d {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1.02, 0.95) rotate(0deg);
+    opacity: 0.95;
   }
-  12.5% {
-    transform: translate3d(-38vw, -36vh, 0) scale(1.14) rotate(14deg);
+  33% {
+    transform: translate3d(-14px, -14px, 0) scale(0.94, 1.14) rotate(12deg);
+    opacity: 1;
   }
-  25% {
-    transform: translate3d(-78vw, -70vh, 0) scale(0.95) rotate(24deg);
+  66% {
+    transform: translate3d(12px, -6px, 0) scale(1.15, 0.97) rotate(-10deg);
+    opacity: 0.94;
   }
-  37.5% {
-    transform: translate3d(-40vw, -74vh, 0) scale(1.12) rotate(10deg);
+}
+
+@keyframes clarifi-ambient-core-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.92, 1.06) rotate(0deg);
+    opacity: 0.92;
   }
-  50% {
-    transform: translate3d(-2vw, -72vh, 0) scale(0.94) rotate(-10deg);
+  33% {
+    transform: translate3d(14px, 8px, 0) scale(1.16, 0.95) rotate(-14deg);
+    opacity: 1;
   }
-  62.5% {
-    transform: translate3d(-40vw, -34vh, 0) scale(1.15) rotate(-22deg);
+  66% {
+    transform: translate3d(-8px, 14px, 0) scale(0.98, 1.14) rotate(10deg);
+    opacity: 0.95;
   }
-  75% {
-    transform: translate3d(-76vw, -4vh, 0) scale(0.96) rotate(-10deg);
+}
+
+@keyframes clarifi-ambient-core-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1.05, 0.92) rotate(0deg);
+    opacity: 0.93;
   }
-  87.5% {
-    transform: translate3d(-38vw, -8vh, 0) scale(1.1) rotate(4deg);
+  33% {
+    transform: translate3d(-14px, -8px, 0) scale(0.94, 1.16) rotate(14deg);
+    opacity: 1;
   }
-  100% {
-    transform: translate3d(0vw, 0vh, 0) scale(1) rotate(0deg);
+  66% {
+    transform: translate3d(8px, -12px, 0) scale(1.14, 0.96) rotate(-11deg);
+    opacity: 0.95;
   }
 }
 
@@ -536,27 +506,21 @@
 .clarifi-blob-center-bottom {
   animation: clarifi-drift-center-bottom 6s ease-in-out infinite;
 }
-.clarifi-blob-corner-tl {
-  animation: clarifi-drift-corner-tl 9s linear infinite;
+.clarifi-blob-ambient-a {
+  animation: clarifi-ambient-float-a 6.4s ease-in-out infinite;
 }
-.clarifi-blob-corner-tl-core {
-  animation: clarifi-drift-corner-tl 7.5s linear infinite -1.5s;
+.clarifi-blob-ambient-b {
+  animation: clarifi-ambient-float-b 7.1s ease-in-out infinite -1.2s;
 }
-.clarifi-blob-corner-tr {
-  animation: clarifi-drift-corner-tr 9.5s linear infinite;
+.clarifi-blob-ambient-c {
+  animation: clarifi-ambient-float-c 6.8s ease-in-out infinite -2.4s;
 }
-.clarifi-blob-corner-tr-core {
-  animation: clarifi-drift-corner-tr 8s linear infinite -2s;
+.clarifi-blob-ambient-d {
+  animation: clarifi-ambient-float-d 7.4s ease-in-out infinite -0.8s;
 }
-.clarifi-blob-corner-bl {
-  animation: clarifi-drift-corner-bl 10s linear infinite;
+.clarifi-blob-ambient-core-a {
+  animation: clarifi-ambient-core-a 5.1s ease-in-out infinite -1.5s;
 }
-.clarifi-blob-corner-bl-core {
-  animation: clarifi-drift-corner-bl 8.2s linear infinite -1.8s;
-}
-.clarifi-blob-corner-br {
-  animation: clarifi-drift-corner-br 8.5s linear infinite;
-}
-.clarifi-blob-corner-br-core {
-  animation: clarifi-drift-corner-br 7.2s linear infinite -1.2s;
+.clarifi-blob-ambient-core-b {
+  animation: clarifi-ambient-core-b 5.5s ease-in-out infinite -2.1s;
 }
