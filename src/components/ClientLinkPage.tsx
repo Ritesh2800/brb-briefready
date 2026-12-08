@@ -4,7 +4,6 @@ import {
   ArrowRight02Icon,
   CheckmarkCircle02Icon,
   Moon02Icon,
-  SparklesIcon,
   Sun03Icon,
 } from '@hugeicons/core-free-icons'
 import { AnimatePresence, motion } from 'motion/react'
@@ -281,9 +280,6 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.07] bg-neutral-100/80 px-2.5 py-0.5 font-mono text-[10px] font-medium text-neutral-600 uppercase dark:border-white/10 dark:bg-white/[0.07] dark:text-neutral-300">
-                    {currentQuestion.source === 'ai-deep-dive' && (
-                      <HugeiconsIcon icon={SparklesIcon} className="size-3 text-sky-500" />
-                    )}
                     {currentQuestion.category} ·{' '}
                     {currentQuestion.kind === 'mcq'
                       ? currentQuestion.allowMultiple

@@ -179,7 +179,7 @@ export function SplitReviewStage({
           {project.analysisEngine && (
             <p className="mt-1 font-mono text-[11px] text-neutral-400 dark:text-neutral-500">
               {project.analysisEngine === 'ai'
-                ? `AI review (${project.analysisMeta.model ?? 'Nemotron'}) · every quote verified against the client's text${
+                ? `AI review${project.analysisMeta.model ? ` (${project.analysisMeta.model})` : ''} · every quote verified against the client's text${
                     project.analysisMeta.droppedQuotes
                       ? ` · ${project.analysisMeta.droppedQuotes} unverifiable quote${project.analysisMeta.droppedQuotes > 1 ? 's' : ''} discarded`
                       : ''

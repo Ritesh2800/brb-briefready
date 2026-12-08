@@ -116,8 +116,9 @@ const MAX_ANSWERS = 20
 
 /**
  * Turns the brief's open questions into the client questionnaire: known topics become multiple choice
- * (with an optional note), everything else an open text answer. Two or three optional "deep-dive"
- * questions follow, as long as there is room.
+ * (with an optional note), everything else an open text answer. Two or three optional standard
+ * "extra" questions follow (fixed wording, skipped when the brief already covers the topic), as long
+ * as there is room.
  */
 export function buildQuestionnaire(questions: QuestionSeed[]): InteractiveQuestion[] {
   const items = questions.map((q): InteractiveQuestion => {
@@ -159,7 +160,7 @@ export function buildQuestionnaire(questions: QuestionSeed[]): InteractiveQuesti
       prompt: 'When someone sees the finished project for 5 seconds, what should click immediately?',
       helperText: 'Pick up to 2 priorities that define success for this release.',
       category: 'Goals & Audience',
-      source: 'ai-deep-dive',
+      source: 'extra',
       required: false,
       allowMultiple: true,
       allowCustomInput: true,
@@ -177,7 +178,7 @@ export function buildQuestionnaire(questions: QuestionSeed[]): InteractiveQuesti
       prompt: 'Any reference links you admire — or anything from your current setup you want to avoid repeating?',
       helperText: 'Optional, but it speeds up the first round a lot.',
       category: 'Goals & Audience',
-      source: 'ai-deep-dive',
+      source: 'extra',
       required: false,
       placeholder: 'e.g. “Love linear.app’s typography; avoid cluttered stock photos or slow popups.”',
     },
@@ -189,7 +190,7 @@ export function buildQuestionnaire(questions: QuestionSeed[]): InteractiveQuesti
       prompt: 'After launch, how do you plan to update content or add new items?',
       helperText: 'Makes sure the right editing or handoff setup is planned from day one.',
       category: 'Constraints & Assets',
-      source: 'ai-deep-dive',
+      source: 'extra',
       required: false,
       allowCustomInput: true,
       placeholder: 'Anything specific about hosting or editing (optional)...',

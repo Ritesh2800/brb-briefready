@@ -37,6 +37,8 @@ const UpdateBrief = z
   .object({
     title: z.string().trim().min(1).max(200),
     clientName: z.string().trim().max(200),
+    /** The pasted client message, saved while the brief is still a draft (before analysis). */
+    originalText: z.string().max(20000),
     guidedAnswers: GuidedAnswersSchema,
     draftIntro: z.string().max(4000),
     draftClosing: z.string().max(4000),
@@ -68,9 +70,19 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<'/api/briefs
   if (!parsed.success) return jsonError(400, 'validation_failed', parsed.error.issues[0]?.message)
   const p = parsed.data
 
+  // After analysis the message is quoted by the review; changing it goes through /analyze (re-audit).
+  if (p.originalText !== undefined) {
+    const { data: current } = await auth.supabase.from('briefs').select('stage').eq('id', id).maybeSingle()
+    if (!current) return jsonError(404, 'not_found')
+    if (current.stage !== 'composer') {
+      return jsonError(409, 'already_analyzed', 'Use Edit wording to change the message of an analysed brief.')
+    }
+  }
+
   const update = {
     ...(p.title !== undefined ? { title: p.title } : {}),
     ...(p.clientName !== undefined ? { client_name: p.clientName } : {}),
+    ...(p.originalText !== undefined ? { original_text: p.originalText } : {}),
     ...(p.guidedAnswers !== undefined ? { guided_answers: p.guidedAnswers } : {}),
     ...(p.draftIntro !== undefined ? { draft_intro: p.draftIntro } : {}),
     ...(p.draftClosing !== undefined ? { draft_closing: p.draftClosing } : {}),

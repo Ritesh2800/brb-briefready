@@ -15,6 +15,8 @@ export interface DbProfile {
   provider: string | null
   onboarding: Record<string, unknown>
   onboarding_completed: boolean
+  /** Light / Dark preference (missing until migration 20261209000000 is applied). */
+  theme?: 'light' | 'dark'
   created_at: string
   updated_at: string
 }
@@ -88,6 +90,7 @@ export async function updateProfile(patch: {
   avatar_url?: string
   onboarding?: OnboardingAnswers
   onboarding_completed?: boolean
+  theme?: 'light' | 'dark'
 }): Promise<DbProfile> {
   const res = await fetch('/api/profile', {
     method: 'PATCH',
@@ -99,6 +102,45 @@ export async function updateProfile(patch: {
   if (!res.ok) throw new Error(`Could not save your profile (${res.status})`)
   const data = (await res.json()) as { profile: DbProfile }
   return data.profile
+}
+
+/** Reads `{ message }` from an error response, with a fallback. */
+async function errorFrom(res: Response, fallback: string): Promise<Error> {
+  const data = (await res.json().catch(() => null)) as { message?: string } | null
+  return new Error(data?.message ?? `${fallback} (${res.status})`)
+}
+
+async function postJson(path: string, body: unknown, method = 'POST') {
+  return fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+/** Emails a password-reset link (POST /auth/password/reset). Resolves the same whether or not the account exists. */
+export async function requestPasswordReset(email: string): Promise<void> {
+  const res = await postJson('/auth/password/reset', { email })
+  if (!res.ok) throw await errorFrom(res, 'Could not send the reset link')
+}
+
+/** Sets a new password for the signed-in user (POST /auth/password/update). */
+export async function updatePassword(password: string): Promise<void> {
+  const res = await postJson('/auth/password/update', { password })
+  if (!res.ok) throw await errorFrom(res, 'Could not update your password')
+}
+
+/** Starts an email change; the new address must be confirmed from the inbox (PATCH /api/account). */
+export async function changeEmail(email: string): Promise<void> {
+  const res = await postJson('/api/account', { email }, 'PATCH')
+  if (!res.ok) throw await errorFrom(res, 'Could not change your email')
+}
+
+/** Permanently deletes the account, its briefs and files, and signs out (DELETE /api/account). */
+export async function deleteAccount(): Promise<void> {
+  const res = await fetch('/api/account', { method: 'DELETE', credentials: 'same-origin' })
+  if (!res.ok) throw await errorFrom(res, 'Could not delete your account')
 }
 
 export async function signOut(): Promise<void> {
@@ -128,7 +170,8 @@ export function toFreelancerProfile(me: MeResponse): FreelancerProfile {
     : DEFAULT_PROFILE.services
   return {
     name: p?.full_name ?? '',
-    email: p?.email ?? me.user.email ?? '',
+    // The auth user's email is the live one (it changes once an email change is confirmed).
+    email: me.user.email ?? p?.email ?? '',
     studioName: typeof o.studioName === 'string' ? o.studioName : '',
     discipline: pick(o.discipline, DISCIPLINES, DEFAULT_PROFILE.discipline),
     services: services.length ? services : DEFAULT_PROFILE.services,

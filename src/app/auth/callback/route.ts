@@ -34,6 +34,8 @@ export async function GET(request: NextRequest) {
     .eq("id", data.user.id)
     .maybeSingle();
 
-  const destination = profile && !profile.onboarding_completed ? "/onboarding" : next;
+  // A password-reset link must reach the new-password screen even before onboarding is done.
+  const resetting = next.startsWith("/reset-password");
+  const destination = !resetting && profile && !profile.onboarding_completed ? "/onboarding" : next;
   return NextResponse.redirect(`${origin}${destination}`);
 }

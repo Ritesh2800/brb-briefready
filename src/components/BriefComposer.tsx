@@ -25,6 +25,13 @@ interface BriefComposerProps {
   /** Files already uploaded for this brief. */
   attachments: BriefAttachment[]
   initialGuided: GuidedAnswers
+  /** Saves the draft as it is typed (title, client, message, guardrails), before any analysis. */
+  onDraftChange: (patch: {
+    title?: string
+    clientName?: string
+    originalText?: string
+    guidedAnswers?: GuidedAnswers
+  }) => void
   onUploadFiles: (files: File[]) => Promise<void>
   onRemoveAttachment: (attachmentId: string) => void
   /** Runs the analysis on the server; rejects on failure. */
@@ -55,6 +62,7 @@ export function BriefComposer({
   initialText,
   attachments,
   initialGuided,
+  onDraftChange,
   onUploadFiles,
   onRemoveAttachment,
   onAnalyze,
@@ -102,12 +110,16 @@ export function BriefComposer({
     void addFiles(e.dataTransfer.files)
   }
 
+  // An empty title is stored as the default name, which the composer shows as blank.
+  const saveTitle = (next: string) => onDraftChange({ title: next.trim() || 'New Client Brief' })
+
   const applyPreset = (presetId: string) => {
     const found = SAMPLE_PRESETS.find((p) => p.id === presetId)
     if (!found) return
     setTitle(found.title)
     setClientName(found.clientName)
     setText(found.text)
+    onDraftChange({ title: found.title, clientName: found.clientName, originalText: found.text })
     setFocused(true)
     setActionResetKey((k) => k + 1)
   }
@@ -204,7 +216,10 @@ export function BriefComposer({
               type="text"
               aria-label="Project title"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value)
+                saveTitle(e.target.value)
+              }}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
               placeholder="Project title (e.g., Northbound Website)"
@@ -214,7 +229,10 @@ export function BriefComposer({
               type="text"
               aria-label="Client name"
               value={clientName}
-              onChange={(e) => setClientName(e.target.value)}
+              onChange={(e) => {
+                setClientName(e.target.value)
+                onDraftChange({ clientName: e.target.value.trim() })
+              }}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
               placeholder="Client / Company (e.g., Maya Lin)"
@@ -230,7 +248,10 @@ export function BriefComposer({
             value={text}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value)
+              onDraftChange({ originalText: e.target.value })
+            }}
             placeholder="Paste the client's email, chat message, or rough brief here — e.g. “Build a modern website quickly for our studio with Home, Portfolio, and Contact...”"
             className="no-scrollbar min-h-[54px] max-h-[150px] w-full resize-y bg-transparent px-1 py-0 text-[15px] leading-relaxed text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100 dark:placeholder:text-neutral-500"
           />
@@ -354,6 +375,7 @@ export function BriefComposer({
         onConfirm={(next) => {
           setGuided(next)
           setGuidedDone(true)
+          onDraftChange({ guidedAnswers: next })
         }}
       />
     </div>

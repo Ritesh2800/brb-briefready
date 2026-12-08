@@ -139,8 +139,8 @@ export interface InteractiveQuestion {
   prompt: string
   helperText?: string
   category: TrackerCategory
-  /** 'original-draft' maps from DraftQuestion items; 'ai-deep-dive' adds creative follow-up context */
-  source: 'original-draft' | 'ai-deep-dive'
+  /** 'original-draft' maps from the brief's questions; 'extra' is an optional standard question added after them */
+  source: 'original-draft' | 'extra'
   required: boolean
   /** Provided when kind === 'mcq' */
   options?: QuestionnaireOption[]

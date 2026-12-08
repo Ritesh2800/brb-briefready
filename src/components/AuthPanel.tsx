@@ -5,7 +5,7 @@ import { useState, type FormEvent } from 'react'
 
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { GlassInput, GlassInputError } from '@/components/liquid-glass/glass-input'
-import { loginUrl, passwordAuth, type OAuthProvider } from '@/lib/authApi'
+import { loginUrl, passwordAuth, requestPasswordReset, type OAuthProvider } from '@/lib/authApi'
 
 export type AuthMode = 'signup' | 'login'
 
@@ -34,6 +34,8 @@ export function AuthPanel({ initialMode = 'signup', onSignedIn }: AuthPanelProps
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmSentTo, setConfirmSentTo] = useState<string | null>(null)
+  const [forgotOpen, setForgotOpen] = useState(false)
+  const [resetSentTo, setResetSentTo] = useState<string | null>(null)
 
   const busy = submitting || redirecting !== null
   const verb = mode === 'signup' ? 'Sign up' : 'Log in'
@@ -64,6 +66,103 @@ export function AuthPanel({ initialMode = 'signup', onSignedIn }: AuthPanelProps
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const handleForgot = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!e.currentTarget.checkValidity() || submitting) return
+    setError(null)
+    setSubmitting(true)
+    try {
+      await requestPasswordReset(email.trim())
+      setResetSentTo(email.trim())
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send the reset link. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (resetSentTo) {
+    return (
+      <div className="flex flex-col gap-3 py-2">
+        <span className="flex size-11 items-center justify-center rounded-full bg-neutral-950/[0.06]">
+          <HugeiconsIcon icon={Mail01Icon} className="size-5" />
+        </span>
+        <h2 className="text-2xl font-semibold tracking-[-0.025em] text-neutral-950">Check your inbox</h2>
+        <p className="text-sm leading-relaxed text-neutral-700">
+          If an account exists for <span className="font-medium text-neutral-950">{resetSentTo}</span>, we sent a link to
+          choose a new password. Open it on this device.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setResetSentTo(null)
+            setForgotOpen(false)
+            setMode('login')
+          }}
+          className="mt-1 w-fit cursor-pointer text-xs font-medium text-neutral-700 underline underline-offset-4 hover:text-neutral-950"
+        >
+          Back to log in
+        </button>
+      </div>
+    )
+  }
+
+  if (forgotOpen) {
+    return (
+      <div>
+        <h2 className="text-2xl font-semibold tracking-[-0.03em] text-neutral-950 sm:text-3xl">Reset your password</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-neutral-700">
+          Enter the email you signed up with and we&apos;ll send you a link to choose a new password.
+        </p>
+        <form onSubmit={(e) => void handleForgot(e)} noValidate className="mt-5 flex flex-col gap-4">
+          <Field name="email" className="relative">
+            <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-800">Email</FieldLabel>
+            <GlassInput
+              size="lg"
+              tint={0.88}
+              blur={8}
+              optics={AUTH_INPUT_OPTICS}
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="alex@studio.co"
+              value={email}
+              onValueChange={(v) => setEmail(String(v))}
+              start={<HugeiconsIcon icon={Mail01Icon} />}
+              className="w-full"
+            />
+            <GlassInputError match="valueMissing">Enter your email address.</GlassInputError>
+            <GlassInputError match="typeMismatch">Enter a valid email address.</GlassInputError>
+          </Field>
+          {error && (
+            <p role="alert" className="rounded-2xl bg-rose-500/12 px-3.5 py-2.5 text-xs leading-relaxed text-rose-800">
+              {error}
+            </p>
+          )}
+          <GlassButton
+            type="submit"
+            size="lg"
+            material="tinted"
+            className="w-full bg-neutral-950 text-white"
+            disabled={submitting}
+          >
+            {submitting ? 'Sending link…' : 'Send reset link'}
+          </GlassButton>
+        </form>
+        <button
+          type="button"
+          onClick={() => {
+            setForgotOpen(false)
+            setError(null)
+          }}
+          className="mt-4 cursor-pointer text-xs font-medium text-neutral-700 underline underline-offset-4 hover:text-neutral-950"
+        >
+          Back to log in
+        </button>
+      </div>
+    )
   }
 
   if (confirmSentTo) {
@@ -209,6 +308,19 @@ export function AuthPanel({ initialMode = 'signup', onSignedIn }: AuthPanelProps
           <GlassInputError match="valueMissing">Enter a password.</GlassInputError>
           <GlassInputError match="tooShort">Use at least 8 characters.</GlassInputError>
         </Field>
+
+        {mode === 'login' && (
+          <button
+            type="button"
+            onClick={() => {
+              setForgotOpen(true)
+              setError(null)
+            }}
+            className="-mt-2 w-fit cursor-pointer self-end text-xs font-medium text-neutral-600 underline decoration-neutral-950/20 underline-offset-4 hover:text-neutral-950"
+          >
+            Forgot password?
+          </button>
+        )}
 
         {error && (
           <p role="alert" className="rounded-2xl bg-rose-500/12 px-3.5 py-2.5 text-xs leading-relaxed text-rose-800">

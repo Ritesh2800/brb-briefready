@@ -36,7 +36,8 @@ export function GuidedQuestionsDialog({
       >
         <GlassDialogTitle>Quick Scope Calibration</GlassDialogTitle>
         <GlassDialogDescription>
-          Before Clarifi generates your client questions and checklist, confirm 3 quick guardrails for this project.
+          Confirm 3 quick guardrails for this project. Clarifi uses them when it writes your client questions and
+          checklist.
         </GlassDialogDescription>
 
         <div className="mt-1 flex flex-col gap-4 text-left">
@@ -127,7 +128,7 @@ export function GuidedQuestionsDialog({
         <GlassDialogFooter>
           <GlassDialogClose>Skip</GlassDialogClose>
           <GlassDialogClose variant="solid" onClick={() => onConfirm(answers)}>
-            Confirm & Analyze
+            Save guardrails
           </GlassDialogClose>
         </GlassDialogFooter>
       </GlassDialogContent>

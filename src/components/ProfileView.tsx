@@ -3,6 +3,7 @@ import { ArrowLeft02Icon, CheckmarkCircle02Icon } from '@hugeicons/core-free-ico
 import { motion } from 'motion/react'
 import { useState } from 'react'
 
+import { AccountSettings, type AccountInfo } from '@/components/AccountSettings'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
@@ -13,6 +14,9 @@ interface ProfileViewProps {
   /** Persists the profile; resolves to true when saved. */
   onSave: (next: FreelancerProfile) => Promise<boolean>
   onBack: () => void
+  account: AccountInfo
+  /** Called after the account was deleted. */
+  onAccountDeleted: () => void
 }
 
 const DISCIPLINES: { value: Discipline; label: string }[] = [
@@ -34,7 +38,7 @@ const SERVICES_POOL = [
   'UX Audits',
 ]
 
-export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
+export function ProfileView({ profile, onSave, onBack, account, onAccountDeleted }: ProfileViewProps) {
   const [draft, setDraft] = useState<FreelancerProfile>(profile)
   const [saving, setSaving] = useState(false)
 
@@ -169,7 +173,10 @@ export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
             </div>
           </div>
 
-          <div className="flex justify-end border-t border-black/[0.06] pt-5 dark:border-white/[0.08]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-5 dark:border-white/[0.08]">
+            <p className="max-w-sm text-xs text-neutral-500 dark:text-neutral-400">
+              Applies to new analyses and re-audits. Briefs already reviewed keep their questions until you re-audit them.
+            </p>
             <GlassButton
               size="lg"
               material="tinted"
@@ -189,6 +196,8 @@ export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
           </div>
         </div>
       </div>
+
+      <AccountSettings account={account} onDeleted={onAccountDeleted} />
     </motion.div>
   )
 }

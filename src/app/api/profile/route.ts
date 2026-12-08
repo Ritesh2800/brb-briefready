@@ -14,6 +14,8 @@ const ProfileUpdate = z
     avatar_url: z.url().max(2048).optional(),
     onboarding: z.record(z.string(), z.unknown()).optional(),
     onboarding_completed: z.boolean().optional(),
+    /** Light / Dark preference, so it follows the freelancer across devices. */
+    theme: z.enum(["light", "dark"]).optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "Nothing to update" });

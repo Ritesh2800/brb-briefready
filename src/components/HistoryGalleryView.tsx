@@ -7,8 +7,18 @@ import {
   Message02Icon,
 } from '@hugeicons/core-free-icons'
 import { motion } from 'motion/react'
+import { useState } from 'react'
 
 import { GlassButton } from '@/components/liquid-glass'
+import {
+  createConfirm,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
 import { hasPendingAnswers } from '@/lib/questionnaire'
 import type { BriefProject } from '@/types/brief'
 
@@ -29,6 +39,15 @@ export function HistoryGalleryView({
   onDeleteProject,
   onViewResponse,
 }: HistoryGalleryViewProps) {
+  // Same confirmation as the sidebar: deleting also removes the brief's files and client answers.
+  const [confirmDelete] = useState(() => createConfirm())
+  const [target, setTarget] = useState<BriefProject | null>(null)
+
+  const askDelete = async (project: BriefProject) => {
+    setTarget(project)
+    if (await confirmDelete()) onDeleteProject(project.id)
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -123,7 +142,7 @@ export function HistoryGalleryView({
                     <button
                       type="button"
                       aria-label={`Delete ${p.title}`}
-                      onClick={() => onDeleteProject(p.id)}
+                      onClick={() => void askDelete(p)}
                       className="cursor-pointer rounded-full p-2 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                     >
                       <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
@@ -143,6 +162,21 @@ export function HistoryGalleryView({
           )
         })}
       </div>
+
+      <GlassDialog alert controller={confirmDelete.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Delete this brief?</GlassDialogTitle>
+          <GlassDialogDescription>
+            “{target?.title}”, its follow-up history, files and client answers will be removed.
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassDialogClose variant="destructive" value="confirm">
+              Delete
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </motion.div>
   )
 }

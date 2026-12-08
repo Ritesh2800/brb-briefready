@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import type { AccountInfo } from '@/components/AccountSettings'
 import { AuthOnboarding } from '@/components/AuthOnboarding'
 import type { AuthMode } from '@/components/AuthPanel'
 import { BriefComposer } from '@/components/BriefComposer'
@@ -18,6 +19,7 @@ import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { Navbar, type NavRoute } from '@/components/Navbar'
 import { ProfileView } from '@/components/ProfileView'
 import { ProjectTrackersSection } from '@/components/ProjectTrackersSection'
+import { ResetPasswordView } from '@/components/ResetPasswordView'
 import { SplitReviewStage } from '@/components/SplitReviewStage'
 import {
   DEFAULT_PROFILE,
@@ -26,6 +28,7 @@ import {
   toFreelancerProfile,
   toProfilePatch,
   updateProfile,
+  type MeResponse,
 } from '@/lib/authApi'
 import * as api from '@/lib/briefsApi'
 import type { BriefPatch } from '@/lib/briefsApi'
@@ -43,6 +46,27 @@ import type {
 type AuthStatus = 'loading' | 'signed-out' | 'signed-in'
 
 const SAVE_DELAY_MS = 600
+/** How often the workspace checks for new client form answers while the tab is visible. */
+const ANSWERS_POLL_MS = 20_000
+const EMPTY_ACCOUNT: AccountInfo = { name: '', email: '', avatarUrl: null, providers: [] }
+
+function accountFrom(me: MeResponse): AccountInfo {
+  const providers = me.user.providers?.length ? me.user.providers : me.user.provider ? [me.user.provider] : []
+  return {
+    name: me.profile?.full_name ?? '',
+    email: me.user.email ?? me.profile?.email ?? '',
+    avatarUrl: me.profile?.avatar_url ?? null,
+    providers,
+  }
+}
+
+function persistTheme(theme: ThemeMode) {
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, theme)
+  } catch {
+    // Storage blocked: the theme still applies for this visit.
+  }
+}
 /** Pause before the tutorial appears, so the composer has settled after scrolling to the top. */
 const TUTORIAL_DELAY_MS = 380
 
@@ -65,6 +89,11 @@ export function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading')
   const [userId, setUserId] = useState<string | null>(null)
   const [profile, setProfile] = useState<FreelancerProfile>(DEFAULT_PROFILE)
+  const [account, setAccount] = useState<AccountInfo>(EMPTY_ACCOUNT)
+  /** True on /reset-password: a reset link signed the user in to choose a new password. */
+  const [resettingPassword, setResettingPassword] = useState(
+    () => typeof window !== 'undefined' && window.location.pathname === '/reset-password',
+  )
 
   const [projects, setProjects] = useState<BriefProject[]>([])
   const [briefsStatus, setBriefsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
@@ -84,15 +113,26 @@ export function App() {
   /** Bumped by the navbar's "New chat" to start the landing demo chat over. */
   const [demoChatKey, setDemoChatKey] = useState(0)
 
+  /** Applies the signed-in user from GET /api/me, including their saved Light / Dark theme. */
+  const applyMe = useCallback((me: MeResponse) => {
+    setUserId(me.user.id)
+    setProfile(toFreelancerProfile(me))
+    setAccount(accountFrom(me))
+    const savedTheme = me.profile?.theme
+    if (savedTheme === 'light' || savedTheme === 'dark') {
+      setTheme(savedTheme)
+      persistTheme(savedTheme)
+    }
+    setAuthStatus('signed-in')
+  }, [])
+
   /** Re-reads the session after an email + password sign-in on the landing page. */
   const refreshSession = useCallback(async () => {
     const me = await fetchMe()
     if (!me) throw new Error('Signed in, but the session could not be read. Please try again.')
-    setUserId(me.user.id)
-    setProfile(toFreelancerProfile(me))
-    setAuthStatus('signed-in')
+    applyMe(me)
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [])
+  }, [applyMe])
 
   // Load the signed-in user + profile from the auth backend (Supabase session cookie).
   useEffect(() => {
@@ -110,12 +150,16 @@ export function App() {
       (me) => {
         if (cancelled) return
         if (!me) {
+          // A reset link that no longer works lands here signed out.
+          if (window.location.pathname === '/reset-password') {
+            toast.error('This reset link has expired', { description: 'Request a new one from Log in → Forgot password.' })
+            window.history.replaceState(null, '', '/')
+            setResettingPassword(false)
+          }
           setAuthStatus('signed-out')
           return
         }
-        setUserId(me.user.id)
-        setProfile(toFreelancerProfile(me))
-        setAuthStatus('signed-in')
+        applyMe(me)
       },
       (error: unknown) => {
         if (cancelled) return
@@ -126,7 +170,18 @@ export function App() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [applyMe])
+
+  /** Theme toggle: applies at once and is saved to the account so it follows the freelancer. */
+  const handleChangeTheme = (next: ThemeMode) => {
+    setTheme(next)
+    persistTheme(next)
+    if (authStatus === 'signed-in') {
+      updateProfile({ theme: next }).catch(() => {
+        // Not critical: the browser still remembers the choice.
+      })
+    }
+  }
 
   const isAuthenticated = authStatus === 'signed-in' && profile.onboarded
 
@@ -199,6 +254,55 @@ export function App() {
       cancelled = true
     }
   }, [isAuthenticated, loadBriefs, scheduleTutorial])
+
+  // Client form answers: check for new ones every few seconds (and when the tab comes back), so
+  // the freelancer hears about them without reloading. Only the submissions are merged in, so
+  // edits still waiting to be saved are not overwritten.
+  const projectsRef = useRef(projects)
+  useEffect(() => {
+    projectsRef.current = projects
+  }, [projects])
+
+  useEffect(() => {
+    if (!isAuthenticated || briefsStatus !== 'ready') return
+    let stopped = false
+    const check = async () => {
+      if (stopped || document.visibilityState !== 'visible') return
+      let pending: Awaited<ReturnType<typeof api.fetchPendingAnswers>>
+      try {
+        pending = await api.fetchPendingAnswers()
+      } catch {
+        return
+      }
+      for (const [briefId, info] of Object.entries(pending)) {
+        if (stopped) return
+        const local = projectsRef.current.find((p) => p.id === briefId)
+        if (!local) continue
+        const known = local.submissions.filter((s) => s.appliedRound === null).length
+        if (info.count <= known) continue
+        try {
+          const fresh = await api.getBrief(briefId)
+          if (stopped) return
+          setProjects((prev) => prev.map((p) => (p.id === fresh.id ? { ...p, submissions: fresh.submissions } : p)))
+          toast.info('New answers from your client', {
+            description: `${local.title}: open Client Form & Answers to review them.`,
+          })
+        } catch {
+          // Try again on the next check.
+        }
+      }
+    }
+    const timer = window.setInterval(() => void check(), ANSWERS_POLL_MS)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void check()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [isAuthenticated, briefsStatus])
 
   // /onboarding is where /auth/callback sends new users; move to / once onboarding is done.
   useEffect(() => {
@@ -311,23 +415,51 @@ export function App() {
     }
   }
 
+  /** Back to the signed-out landing page. */
+  const resetToSignedOut = () => {
+    setUserId(null)
+    setProfile(DEFAULT_PROFILE)
+    setAccount(EMPTY_ACCOUNT)
+    setProjects([])
+    setActiveId('')
+    setBriefsStatus('idle')
+    setActiveRoute('workspace')
+    setAuthRequest(null)
+    setResettingPassword(false)
+    setAuthStatus('signed-out')
+    if (window.location.pathname !== '/') window.history.replaceState(null, '', '/')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   const handleSignOut = async () => {
     cancelTutorial()
     await Promise.all([...pendingPatches.current.keys()].map((id) => flushPatch(id)))
     try {
       await signOut()
     } finally {
-      setUserId(null)
-      setProfile(DEFAULT_PROFILE)
-      setProjects([])
-      setActiveId('')
-      setBriefsStatus('idle')
-      setActiveRoute('workspace')
-      setAuthRequest(null)
-      setAuthStatus('signed-out')
-      if (window.location.pathname !== '/') window.history.replaceState(null, '', '/')
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      resetToSignedOut()
     }
+  }
+
+  const handleAccountDeleted = () => {
+    cancelTutorial()
+    for (const entry of pendingPatches.current.values()) window.clearTimeout(entry.timer)
+    pendingPatches.current.clear()
+    resetToSignedOut()
+    toast.success('Your account was deleted', { description: 'Your briefs, files and client answers are gone.' })
+  }
+
+  const handlePasswordReset = () => {
+    setResettingPassword(false)
+    window.history.replaceState(null, '', '/')
+    toast.success('Password updated', { description: 'Use it next time you log in with email.' })
+    setAccount((a) => (a.providers.includes('email') ? a : { ...a, providers: [...a.providers, 'email'] }))
+  }
+
+  /** Saves the composer as it is typed, so a draft brief survives switching briefs or reloading. */
+  const handleDraftChange = (patch: BriefPatch) => {
+    if (!activeProject) return
+    patchProject(activeProject.id, patch, patch)
   }
 
   // ---------------------------------------------------------------------------
@@ -609,7 +741,7 @@ export function App() {
         activeRoute={activeRoute}
         sidebarOpen={sidebarOpen}
         tutorialActive={tutorialActive}
-        onChangeTheme={setTheme}
+        onChangeTheme={handleChangeTheme}
         onNavigate={handleNavigate}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
         onNewBrief={() => void handleNewBrief()}
@@ -625,6 +757,8 @@ export function App() {
 
       {authStatus === 'loading' ? (
         centerNote('Checking your session…')
+      ) : authStatus === 'signed-in' && resettingPassword ? (
+        <ResetPasswordView email={account.email} onDone={handlePasswordReset} />
       ) : authStatus === 'signed-out' ? (
         <DemoChat key={demoChatKey} onSignedIn={refreshSession} authRequest={authRequest} />
       ) : !isAuthenticated ? (
@@ -638,7 +772,13 @@ export function App() {
           onSignOut={() => void handleSignOut()}
         />
       ) : activeRoute === 'profile' ? (
-        <ProfileView profile={profile} onSave={handleSaveProfile} onBack={() => setActiveRoute('workspace')} />
+        <ProfileView
+          profile={profile}
+          onSave={handleSaveProfile}
+          onBack={() => setActiveRoute('workspace')}
+          account={account}
+          onAccountDeleted={handleAccountDeleted}
+        />
       ) : briefsStatus === 'error' ? (
         centerNote('Your briefs could not be loaded.', { label: 'Try again', onClick: () => void loadBriefs() })
       ) : !workspaceReady ? (
@@ -692,6 +832,7 @@ export function App() {
                 initialText={activeProject.originalText}
                 attachments={activeProject.attachments}
                 initialGuided={activeProject.guidedAnswers}
+                onDraftChange={handleDraftChange}
                 onUploadFiles={handleUploadFiles}
                 onRemoveAttachment={(attachmentId) => void handleRemoveAttachment(attachmentId)}
                 onAnalyze={handleAnalyzeBrief}

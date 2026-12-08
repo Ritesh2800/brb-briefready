@@ -252,7 +252,7 @@ export function ClientFormPreviewDialog({
                       </span>
                       <span className="shrink-0 font-mono text-[10px] text-neutral-400 dark:text-neutral-500">
                         {q.kind === 'mcq' ? `${q.options?.length ?? 0} choices + note` : 'Text answer'}
-                        {q.source === 'ai-deep-dive' ? ' · extra' : q.required ? ' · required' : ''}
+                        {q.source === 'extra' ? ' · extra' : q.required ? ' · required' : ''}
                       </span>
                     </span>
                   </li>

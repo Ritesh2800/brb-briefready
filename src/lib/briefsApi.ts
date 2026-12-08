@@ -66,6 +66,7 @@ export type BriefPatch = Partial<
     BriefProject,
     | 'title'
     | 'clientName'
+    | 'originalText'
     | 'guidedAnswers'
     | 'draftIntro'
     | 'draftClosing'
@@ -104,6 +105,12 @@ export async function submitFollowUp(
 
 export async function dismissSubmission(briefId: string, submissionId: string): Promise<void> {
   await request(`/api/briefs/${briefId}/submissions/${submissionId}`, { method: 'DELETE' })
+}
+
+/** Client form answers waiting to be applied, per brief id. */
+export async function fetchPendingAnswers(): Promise<Record<string, { count: number; latestAt: string }>> {
+  return (await request<{ pending: Record<string, { count: number; latestAt: string }> }>('/api/form-answers/pending'))
+    .pending
 }
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
