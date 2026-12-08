@@ -158,3 +158,32 @@ export function syncReviewItemMove(
 
   return { reviewItems, questions, confirmedFacts, todoItems, highlights }
 }
+
+/**
+ * Ticks a to-do on or off. Ticking adds a "marked resolved" confirmed fact so the
+ * Mentioned & Confirmed tracker and the clarity score follow; unticking removes it.
+ */
+export function toggleTodoItem(
+  project: Pick<BriefProject, 'todoItems' | 'confirmedFacts' | 'iteration'>,
+  todoId: string,
+  done: boolean,
+): Pick<BriefProject, 'todoItems' | 'confirmedFacts'> {
+  const target = project.todoItems.find((t) => t.id === todoId)
+  const todoItems = project.todoItems.map((t) => (t.id === todoId ? { ...t, done } : t))
+  let confirmedFacts = project.confirmedFacts
+  if (target && done && !confirmedFacts.some((f) => f.id === `manual-${todoId}`)) {
+    confirmedFacts = [
+      ...confirmedFacts,
+      {
+        id: `manual-${todoId}`,
+        category: target.category,
+        label: target.task,
+        detail: 'Marked resolved by freelancer.',
+        round: project.iteration,
+      },
+    ]
+  } else if (!done) {
+    confirmedFacts = confirmedFacts.filter((f) => f.id !== `manual-${todoId}`)
+  }
+  return { todoItems, confirmedFacts }
+}

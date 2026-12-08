@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { AuthOnboarding } from '@/components/AuthOnboarding'
+import type { AuthMode } from '@/components/AuthPanel'
 import { BriefComposer } from '@/components/BriefComposer'
 import { ClarifiTutorialGuide } from '@/components/ClarifiTutorialGuide'
 import { ClientFormPreviewDialog } from '@/components/ClientFormPreviewDialog'
 import { CursorGridBackdrop } from '@/components/CursorGridBackdrop'
+import { DemoChat } from '@/components/DemoChat'
 import { EditableDraftSection } from '@/components/EditableDraftSection'
 import { FloatingReplyDock } from '@/components/FloatingReplyDock'
 import { HistoryGalleryView } from '@/components/HistoryGalleryView'
@@ -27,7 +29,7 @@ import {
 } from '@/lib/authApi'
 import * as api from '@/lib/briefsApi'
 import type { BriefPatch } from '@/lib/briefsApi'
-import { syncReviewItemMove } from '@/lib/reviewMoves'
+import { syncReviewItemMove, toggleTodoItem } from '@/lib/reviewMoves'
 import { attachFluidScroll } from '@/lib/smoothScroll'
 import { applyDomTheme, THEME_STORAGE_KEY, type ThemeMode } from '@/lib/themeSweep'
 import type {
@@ -77,6 +79,20 @@ export function App() {
   const tutorialTimerRef = useRef<number | null>(null)
   /** Set when onboarding finishes: show the tutorial once the new user's first brief has loaded. */
   const tutorialAfterLoadRef = useRef(false)
+  /** Lets the navbar menu open the landing page's sign-up / log-in dialog. */
+  const [authRequest, setAuthRequest] = useState<{ mode: AuthMode; nonce: number } | null>(null)
+  /** Bumped by the navbar's "New chat" to start the landing demo chat over. */
+  const [demoChatKey, setDemoChatKey] = useState(0)
+
+  /** Re-reads the session after an email + password sign-in on the landing page. */
+  const refreshSession = useCallback(async () => {
+    const me = await fetchMe()
+    if (!me) throw new Error('Signed in, but the session could not be read. Please try again.')
+    setUserId(me.user.id)
+    setProfile(toFreelancerProfile(me))
+    setAuthStatus('signed-in')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
 
   // Load the signed-in user + profile from the auth backend (Supabase session cookie).
   useEffect(() => {
@@ -114,7 +130,7 @@ export function App() {
 
   const isAuthenticated = authStatus === 'signed-in' && profile.onboarded
 
-  // Keep the DOM theme in sync: Login / Signup / Onboarding always use the light theme,
+  // Keep the DOM theme in sync: the landing demo chat and onboarding always use the light theme,
   // the workspace uses the freelancer's chosen Light / Dark theme.
   useEffect(() => {
     applyDomTheme(isAuthenticated ? theme : 'light', { persist: false })
@@ -307,6 +323,7 @@ export function App() {
       setActiveId('')
       setBriefsStatus('idle')
       setActiveRoute('workspace')
+      setAuthRequest(null)
       setAuthStatus('signed-out')
       if (window.location.pathname !== '/') window.history.replaceState(null, '', '/')
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -388,30 +405,8 @@ export function App() {
   }
 
   const handleToggleTodo = (todoId: string, done: boolean) => {
-    const prev = activeProject
-    const target = prev.todoItems.find((t) => t.id === todoId)
-    const nextTodos = prev.todoItems.map((t) => (t.id === todoId ? { ...t, done } : t))
-    let nextFacts = prev.confirmedFacts
-    if (target && done && !prev.confirmedFacts.some((f) => f.id === `manual-${todoId}`)) {
-      nextFacts = [
-        ...prev.confirmedFacts,
-        {
-          id: `manual-${todoId}`,
-          category: target.category,
-          label: target.task,
-          detail: 'Marked resolved by freelancer.',
-          round: prev.iteration,
-        },
-      ]
-    } else if (!done) {
-      nextFacts = prev.confirmedFacts.filter((f) => f.id !== `manual-${todoId}`)
-    }
-    patchProject(
-      prev.id,
-      { todoItems: nextTodos, confirmedFacts: nextFacts },
-      { todoItems: nextTodos, confirmedFacts: nextFacts },
-      true,
-    )
+    const next = toggleTodoItem(activeProject, todoId, done)
+    patchProject(activeProject.id, next, next, true)
   }
 
   const handleMoveReviewItem = (itemId: string, targetStatus: BriefItemStatus) => {
@@ -619,6 +614,10 @@ export function App() {
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
         onNewBrief={() => void handleNewBrief()}
         onReplayTutorial={() => void handleReplayTutorial()}
+        onOpenAuth={
+          authStatus === 'signed-out' ? (mode) => setAuthRequest((r) => ({ mode, nonce: (r?.nonce ?? 0) + 1 })) : undefined
+        }
+        onNewChat={authStatus === 'signed-out' ? () => setDemoChatKey((k) => k + 1) : undefined}
         onSignOut={() => void handleSignOut()}
       />
 
@@ -626,10 +625,11 @@ export function App() {
 
       {authStatus === 'loading' ? (
         centerNote('Checking your session…')
+      ) : authStatus === 'signed-out' ? (
+        <DemoChat key={demoChatKey} onSignedIn={refreshSession} authRequest={authRequest} />
       ) : !isAuthenticated ? (
         <AuthOnboarding
-          key={`${authStatus}-${userId ?? 'anon'}`}
-          step={authStatus === 'signed-in' ? 'onboarding' : 'auth'}
+          key={userId ?? 'anon'}
           initialProfile={profile}
           onSaveOnboarding={async (next) => {
             await saveProfile(next)

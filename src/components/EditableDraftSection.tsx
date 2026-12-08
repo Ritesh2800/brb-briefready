@@ -39,6 +39,8 @@ interface EditableDraftSectionProps {
   }) => void
   onOpenFormPreview: () => void
   onViewResponse: () => void
+  /** Replaces copying the share link, e.g. on the landing demo where the brief has no form yet. */
+  onCopyFormLink?: () => void
 }
 
 export function EditableDraftSection({
@@ -46,8 +48,10 @@ export function EditableDraftSection({
   onUpdateDraft,
   onOpenFormPreview,
   onViewResponse,
+  onCopyFormLink,
 }: EditableDraftSectionProps) {
-  const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'brief-doc'>('edit')
+  // Opens on the ready-to-send message; the Questions tab is where it gets edited.
+  const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'brief-doc'>('preview')
   const [newQOpen, setNewQOpen] = useState(false)
   const [newQText, setNewQText] = useState('')
   const [copiedMsg, setCopiedMsg] = useState(false)
@@ -118,6 +122,10 @@ export function EditableDraftSection({
   }
 
   const handleCopyLink = async (btn: HTMLElement) => {
+    if (onCopyFormLink) {
+      onCopyFormLink()
+      return
+    }
     const url = shareUrlFor(project.shareToken)
     try {
       await copyWithFallback(url)

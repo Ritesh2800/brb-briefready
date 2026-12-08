@@ -164,12 +164,14 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
     <div className="relative min-h-dvh overflow-x-clip bg-[var(--br-bg)] text-[var(--br-fg)]">
       <CursorGridBackdrop />
 
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between px-4 pt-3 sm:px-8 sm:pt-4">
-        <div className="pointer-events-auto flex items-center gap-3">
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-3 sm:px-8 sm:pt-4">
+        <div aria-hidden />
+
+        <div className="pointer-events-auto flex justify-center">
           <ClarifiBrand scrolled={false} expressionKey={step} onClick={() => goToStep(0)} />
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex min-w-0 items-center justify-end gap-2">
           <div className="hidden items-center gap-2 rounded-full border border-black/[0.07] bg-white/80 px-3.5 py-1.5 text-xs font-medium text-neutral-600 backdrop-blur-md sm:inline-flex dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-300">
             <span className="size-1.5 rounded-full bg-emerald-500" />
             <span className="max-w-[200px] truncate">{form.title}</span>

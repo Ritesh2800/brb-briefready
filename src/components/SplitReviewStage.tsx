@@ -15,6 +15,8 @@ interface SplitReviewStageProps {
   splitPulseKey: number
   onReanalyzeText: (nextText: string) => void
   onMoveReviewItem: (itemId: string, targetStatus: BriefItemStatus) => void
+  /** Show "Edit wording" (re-audit). Off on the landing demo, where nothing can be re-analysed. */
+  allowEditWording?: boolean
 }
 
 const COLUMNS: {
@@ -133,6 +135,7 @@ export function SplitReviewStage({
   splitPulseKey,
   onReanalyzeText,
   onMoveReviewItem,
+  allowEditWording = true,
 }: SplitReviewStageProps) {
   const [activeReviewId, setActiveReviewId] = useState<string | null>(null)
   const [editingOriginal, setEditingOriginal] = useState(false)
@@ -200,17 +203,19 @@ export function SplitReviewStage({
             Original Client Message (Quoted)
           </h2>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (!editingOriginal) setDraftOriginal(project.originalText)
-              setEditingOriginal((prev) => !prev)
-            }}
-            className="lg3d-tile inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-700 active:scale-[0.97] dark:text-neutral-200"
-          >
-            <HugeiconsIcon icon={PencilEdit02Icon} className="size-3.5" />
-            {editingOriginal ? 'Cancel' : 'Edit wording'}
-          </button>
+          {allowEditWording && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!editingOriginal) setDraftOriginal(project.originalText)
+                setEditingOriginal((prev) => !prev)
+              }}
+              className="lg3d-tile inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-700 active:scale-[0.97] dark:text-neutral-200"
+            >
+              <HugeiconsIcon icon={PencilEdit02Icon} className="size-3.5" />
+              {editingOriginal ? 'Cancel' : 'Edit wording'}
+            </button>
+          )}
         </div>
 
         <div className="rounded-2xl border border-black/[0.06] bg-black/[0.03] p-4 dark:border-white/[0.08] dark:bg-white/[0.03]">

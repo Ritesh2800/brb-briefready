@@ -37,6 +37,10 @@ interface NavbarProps {
   onToggleSidebar: () => void
   onNewBrief: () => void
   onReplayTutorial?: () => void
+  /** Signed-out landing page: opens the sign-up / log-in dialog. */
+  onOpenAuth?: (mode: 'signup' | 'login') => void
+  /** Signed-out landing page: clears the demo chat. */
+  onNewChat?: () => void
   onSignOut: () => void
 }
 
@@ -58,6 +62,8 @@ export function Navbar({
   onToggleSidebar,
   onNewBrief,
   onReplayTutorial,
+  onOpenAuth,
+  onNewChat,
   onSignOut,
 }: NavbarProps) {
   // Play a cheerful expression whenever scrolling toggles into or out of the hexagon state
@@ -115,13 +121,14 @@ export function Navbar({
   return (
     <header
       role="banner"
-      className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-center px-2 pt-2.5 sm:px-4 sm:pt-3"
+      // Logo in the middle, controls on the right. The side columns share the leftover width, so
+      // on a narrow screen a wide control pill nudges the logo left instead of covering it.
+      className="pointer-events-none fixed inset-x-0 top-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 pt-2.5 sm:px-4 sm:pt-3"
     >
-      <div
-        ref={setClusterRef}
-        className="pointer-events-auto flex max-w-full items-center justify-center gap-2.5 sm:gap-3.5"
-      >
-        {/* Pill-free Clarifi logo: full enlarged wordmark at top -> bouncy expressive Hexagon on scroll */}
+      <div aria-hidden />
+
+      {/* Pill-free Clarifi logo: full enlarged wordmark at top -> bouncy expressive Hexagon on scroll */}
+      <div className="pointer-events-auto flex justify-center">
         <ClarifiBrand
           scrolled={scrolled}
           expressionKey={hexExprTick}
@@ -132,7 +139,9 @@ export function Navbar({
             handleSelectRoute('workspace')
           }}
         />
+      </div>
 
+      <div ref={setClusterRef} className="pointer-events-auto flex min-w-0 justify-end">
         {/* Right Action Pill Group wrapped in Select-style gooey stretch Liquid Glass Popover */}
         <Popover open={menuOpen} onOpenChange={setMenuOpen}>
           <GlassPopupContext.Provider value={menuPopup}>
@@ -170,6 +179,23 @@ export function Navbar({
                   </>
                 )}
 
+                {!isAuthenticated && onNewChat && (
+                  <>
+                    <GlassButtonGroupItem
+                      reveal={compactNav ? undefined : 'New chat'}
+                      aria-label="Start a new chat"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onNewChat()
+                      }}
+                    >
+                      <HugeiconsIcon icon={Add01Icon} />
+                    </GlassButtonGroupItem>
+
+                    <GlassButtonGroupSeparator />
+                  </>
+                )}
+
                 {/* 2-line hamburger trigger opening with Select gooey stretch & snap animation (no dropdown arrow) */}
                 <PopoverTrigger
                   render={
@@ -192,6 +218,24 @@ export function Navbar({
                     </GlassButtonGroupItem>
                   }
                 />
+
+                {!isAuthenticated && onOpenAuth && (
+                  <>
+                    <GlassButtonGroupSeparator />
+                    {/* On a phone "Log in" lives in the menu, so the pill leaves room for the centred logo. */}
+                    {!compactNav && (
+                      <GlassButtonGroupItem onClick={() => onOpenAuth('login')} className="font-medium">
+                        Log in
+                      </GlassButtonGroupItem>
+                    )}
+                    <GlassButtonGroupItem
+                      onClick={() => onOpenAuth('signup')}
+                      className="bg-neutral-950 font-medium text-white"
+                    >
+                      Sign up
+                    </GlassButtonGroupItem>
+                  </>
+                )}
 
                 {isAuthenticated && (
                   <>
@@ -221,7 +265,7 @@ export function Navbar({
               aria-label="Main menu"
               anchor={menuGroupEl}
               side="bottom"
-              align="center"
+              align="end"
               sideOffset={12}
               collisionPadding={16}
               className="group/glass z-50 w-[min(23.5rem,calc(100vw-2rem))] rounded-[26px] p-4 text-neutral-950 outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-950 dark:text-white"
@@ -296,6 +340,35 @@ export function Navbar({
                         </div>
                       </button>
                     </nav>
+                  ) : onOpenAuth ? (
+                    <div className="flex flex-col gap-2 rounded-2xl bg-current/[0.06] px-3.5 py-3">
+                      <p className="text-sm font-semibold">Make Clarifi yours</p>
+                      <p className="text-xs leading-relaxed opacity-70">
+                        Save every brief, share client forms, and get replies tuned to your services and tone.
+                      </p>
+                      <div className="mt-1 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false)
+                            onOpenAuth('signup')
+                          }}
+                          className="cursor-pointer rounded-full bg-neutral-950 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
+                        >
+                          Sign up
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false)
+                            onOpenAuth('login')
+                          }}
+                          className="cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium hover:bg-current/10"
+                        >
+                          Log in
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <div className="rounded-2xl bg-current/[0.06] px-3.5 py-3">
                       <p className="text-sm font-semibold">Sign in or complete onboarding first</p>

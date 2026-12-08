@@ -55,6 +55,26 @@ export function loginUrl(provider: OAuthProvider, next = '/') {
   return `/auth/login?provider=${provider}&next=${encodeURIComponent(next)}`
 }
 
+export type PasswordAuthInput =
+  | { mode: 'signup'; name?: string; email: string; password: string }
+  | { mode: 'login'; email: string; password: string }
+
+/**
+ * Email + password sign-up / log-in (POST /auth/password). Resolves 'signed-in' once the session
+ * cookie is set, or 'confirm-email' when the account must be confirmed from the inbox first.
+ */
+export async function passwordAuth(input: PasswordAuthInput): Promise<'signed-in' | 'confirm-email'> {
+  const res = await fetch('/auth/password', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const data = (await res.json().catch(() => null)) as { status?: string; message?: string } | null
+  if (!res.ok) throw new Error(data?.message ?? `Could not ${input.mode === 'signup' ? 'sign up' : 'log in'} (${res.status})`)
+  return data?.status === 'confirm-email' ? 'confirm-email' : 'signed-in'
+}
+
 /** Current user + profile, or null when signed out. Throws on other errors. */
 export async function fetchMe(): Promise<MeResponse | null> {
   const res = await fetch('/api/me', { cache: 'no-store', credentials: 'same-origin' })

@@ -113,9 +113,9 @@ const TUTORIAL_STEPS: TutorialStepConfig[] = [
     badge: 'Editable Draft',
     targetSelector: '[data-tutorial-target="editable-draft"]',
     secondaryTargetSelector: '[data-tutorial-target="editable-draft-actions"]',
-    leadText: 'Edit your follow-up draft,',
+    leadText: 'Preview your follow-up message,',
     continuationText:
-      'switch to Preview to inspect it, then Copy Client Message or share the interactive Copy Link.',
+      'switch to Questions to edit it, then Copy Client Message or share the interactive Copy Link.',
     accentColor: '#06b6d4',
     accentGlow: 'rgba(6, 182, 212, 0.22)',
     dotClass: 'bg-cyan-500',
