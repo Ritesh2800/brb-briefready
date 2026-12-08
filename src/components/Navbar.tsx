@@ -75,13 +75,15 @@ export function Navbar({
     typeof window !== 'undefined' ? window.scrollY > 36 : false,
   )
 
+  const scrolledRef = useRef(scrolled)
+
   useEffect(() => {
     const onScroll = () => {
       const next = window.scrollY > 36
-      setScrolled((prev) => {
-        if (prev !== next) setHexExprTick((k) => k + 1)
-        return next
-      })
+      if (next === scrolledRef.current) return
+      scrolledRef.current = next
+      setScrolled(next)
+      setHexExprTick((k) => k + 1)
     }
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })

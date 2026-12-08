@@ -340,12 +340,21 @@ export function ClarifiTutorialGuide({
     }
     rafId = requestAnimationFrame(pump)
 
-    const onScrollOrResize = () => syncPositions()
+    // Re-measure at most once per frame while scrolling / resizing (each sync re-renders the guide).
+    let scrollRafId = 0
+    const onScrollOrResize = () => {
+      if (scrollRafId) return
+      scrollRafId = requestAnimationFrame(() => {
+        scrollRafId = 0
+        syncPositions()
+      })
+    }
     window.addEventListener('scroll', onScrollOrResize, { passive: true })
     window.addEventListener('resize', onScrollOrResize)
 
     return () => {
       cancelAnimationFrame(rafId)
+      cancelAnimationFrame(scrollRafId)
       window.removeEventListener('scroll', onScrollOrResize)
       window.removeEventListener('resize', onScrollOrResize)
     }
@@ -478,17 +487,16 @@ export function ClarifiTutorialGuide({
           <motion.div
             key={`spot-${step.id}`}
             initial={{ opacity: 0, scale: 0.99 }}
-            animate={{
-              opacity: 1,
-              scale: 1,
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            // Position is set directly (not animated) so the frame stays locked to its target while
+            // the page scrolls, and a new step's frame never flies in from the corner.
+            style={{
               left: targetRect.left - 5,
               top: targetRect.top - 5,
               width: targetRect.width + 10,
               height: targetRect.height + 10,
-            }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-            style={{
               borderColor: step.accentColor,
               boxShadow: `0 0 0 1px ${step.accentColor}28, 0 8px 24px -10px ${step.accentGlow}`,
             }}
@@ -503,20 +511,16 @@ export function ClarifiTutorialGuide({
           <motion.div
             key={`sec-${step.id}`}
             initial={{ opacity: 0 }}
-            animate={{
-              opacity: [0.45, 0.85, 0.45],
+            animate={{ opacity: [0.45, 0.85, 0.45] }}
+            exit={{ opacity: 0 }}
+            transition={{ opacity: { duration: 1.8, repeat: Infinity, ease: 'easeInOut' } }}
+            style={{
               left: secondaryRect.left - 5,
               top: secondaryRect.top - 5,
               width: secondaryRect.width + 10,
               height: secondaryRect.height + 10,
+              borderColor: step.accentColor,
             }}
-            exit={{ opacity: 0 }}
-            transition={{
-              opacity: { duration: 1.8, repeat: Infinity, ease: 'easeInOut' },
-              left: { duration: 0.25 },
-              top: { duration: 0.25 },
-            }}
-            style={{ borderColor: step.accentColor }}
             className="pointer-events-none fixed rounded-2xl border border-dashed"
           />
         )}
@@ -594,16 +598,10 @@ export function ClarifiTutorialGuide({
           <motion.div
             key={`bubble-${step.id}`}
             initial={{ opacity: 0.92, y: 8, scale: 0.96 }}
-            animate={{
-              opacity: 1,
-              y: 0,
-              scale: 1,
-              left: bubbleLayout.left,
-              top: bubbleLayout.top,
-              width: bubbleLayout.width,
-            }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+            style={{ left: bubbleLayout.left, top: bubbleLayout.top, width: bubbleLayout.width }}
             className="lg3d-stage lg3d-stage-solid pointer-events-auto fixed z-[46] rounded-[26px] p-5"
           >
             {/* Header matching SplitReviewStage clean status dot + title feel */}

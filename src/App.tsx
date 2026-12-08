@@ -33,7 +33,6 @@ import {
 import * as api from '@/lib/briefsApi'
 import type { BriefPatch } from '@/lib/briefsApi'
 import { syncReviewItemMove, toggleTodoItem } from '@/lib/reviewMoves'
-import { attachFluidScroll } from '@/lib/smoothScroll'
 import { applyDomTheme, THEME_STORAGE_KEY, type ThemeMode } from '@/lib/themeSweep'
 import type {
   BriefAttachment,
@@ -309,9 +308,6 @@ export function App() {
       window.history.replaceState(null, '', '/')
     }
   }, [authStatus, profile.onboarded])
-
-  // Eased wheel scrolling for the page (the Navbar tracks scroll position itself).
-  useEffect(() => attachFluidScroll(), [])
 
   // ---------------------------------------------------------------------------
   // Saving edits (debounced per brief)

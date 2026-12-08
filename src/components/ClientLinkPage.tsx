@@ -272,9 +272,9 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                 key={currentQuestion.id}
                 aria-label={`Question ${step + 1} of ${questions.length}`}
                 custom={direction}
-                initial={{ opacity: 0, x: direction * 24, filter: 'blur(4px)' }}
-                animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, x: direction * -24, filter: 'blur(4px)' }}
+                initial={{ opacity: 0, x: direction * 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: direction * -24 }}
                 transition={{ type: 'spring', duration: 0.42, bounce: 0.1 }}
                 className="lg3d-stage rounded-[28px] p-6 sm:p-8"
               >
