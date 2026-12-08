@@ -20,7 +20,7 @@ export default function ClientFormPage() {
 
 function FormShell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-white px-4">
+    <main className="flex min-h-dvh items-center justify-center bg-[var(--br-bg)] px-4">
       <p className="font-mono text-xs text-neutral-400">{children}</p>
     </main>
   )

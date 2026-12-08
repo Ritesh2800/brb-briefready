@@ -2,12 +2,13 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import {
   Add01Icon,
   ArrowRight02Icon,
+  Cancel01Icon,
   Moon02Icon,
   SidebarLeftIcon,
   Sun03Icon,
 } from '@hugeicons/core-free-icons'
-import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 
 import { ClarifiBrand } from '@/components/ClarifiLogo'
 import {
@@ -16,61 +17,78 @@ import {
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
 } from '@/components/liquid-glass'
+import {
+  GlassPopupContext,
+  GlassPopupSurface,
+  useGlassPopup,
+} from '@/components/liquid-glass/glass-popup'
 import { sweepToggleTheme, type ThemeMode } from '@/lib/themeSweep'
-import type { FreelancerProfile } from '@/types/brief'
 
 export type NavRoute = 'workspace' | 'history' | 'form-preview' | 'profile'
 
 interface NavbarProps {
   isAuthenticated: boolean
-  scrolled: boolean
   theme: ThemeMode
   activeRoute: NavRoute
   sidebarOpen: boolean
-  profile: FreelancerProfile
-  activeProjectTitle?: string
-  activeIteration?: number
+  tutorialActive?: boolean
   onChangeTheme: (next: ThemeMode) => void
   onNavigate: (route: NavRoute) => void
   onToggleSidebar: () => void
   onNewBrief: () => void
+  onReplayTutorial?: () => void
   onSignOut: () => void
 }
 
-const MENU_ITEMS: { id: NavRoute; num: string; label: string; hint: string }[] = [
-  { id: 'workspace', num: '01', label: 'Brief Workspace', hint: 'Intake, board audit & editable draft' },
-  { id: 'history', num: '02', label: 'Project History', hint: 'Reopen saved client conversations' },
-  { id: 'form-preview', num: '03', label: 'Client Form Preview', hint: 'Inspect the tailored shareable form' },
-  { id: 'profile', num: '04', label: 'Freelancer Profile', hint: 'Your services, client focus & tone' },
+const MENU_ITEMS: { id: NavRoute; label: string; hint: string }[] = [
+  { id: 'workspace', label: 'Brief Workspace', hint: 'Intake, board audit & editable draft' },
+  { id: 'history', label: 'Project History', hint: 'Reopen saved client conversations' },
+  { id: 'form-preview', label: 'Client Form Preview', hint: 'Inspect the tailored shareable form' },
+  { id: 'profile', label: 'Freelancer Profile', hint: 'Your services, client focus & tone' },
 ]
 
 export function Navbar({
   isAuthenticated,
-  scrolled,
   theme,
   activeRoute,
   sidebarOpen,
-  profile,
-  activeProjectTitle,
-  activeIteration,
+  tutorialActive = false,
   onChangeTheme,
   onNavigate,
   onToggleSidebar,
   onNewBrief,
+  onReplayTutorial,
   onSignOut,
 }: NavbarProps) {
   // Play a cheerful expression whenever scrolling toggles into or out of the hexagon state
+  // Select-style gooey stretch animation (liquid neck stretch -> snap -> jolt, and smooth retract on close)
+  const menuPopup = useGlassPopup({ opening: 'stretch', liveReflection: true })
   const [menuOpen, setMenuOpen] = useState(false)
   const [hexExprTick, setHexExprTick] = useState(0)
-  const [prevScrolled, setPrevScrolled] = useState(scrolled)
-  if (prevScrolled !== scrolled) {
-    setPrevScrolled(scrolled)
-    setHexExprTick((k) => k + 1)
-  }
+  const [scrolled, setScrolled] = useState(() =>
+    typeof window !== 'undefined' ? window.scrollY > 36 : false,
+  )
+
+  useEffect(() => {
+    const onScroll = () => {
+      const next = window.scrollY > 36
+      setScrolled((prev) => {
+        if (prev !== next) setHexExprTick((k) => k + 1)
+        return next
+      })
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
   const [compactNav, setCompactNav] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   )
   const navClusterRef = useRef<HTMLDivElement>(null)
+  const [menuGroupEl, setMenuGroupEl] = useState<HTMLDivElement | null>(null)
+  const setClusterRef = useCallback((el: HTMLDivElement | null) => {
+    navClusterRef.current = el
+  }, [])
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 639px)')
@@ -87,15 +105,6 @@ export function Navbar({
     }
   }, [isAuthenticated, scrolled])
 
-  useEffect(() => {
-    if (!menuOpen) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [menuOpen])
-
   const handleSelectRoute = (route: NavRoute) => {
     setMenuOpen(false)
     onNavigate(route)
@@ -104,229 +113,221 @@ export function Navbar({
   const navTint = theme === 'dark' ? 0.5 : 0.42
 
   return (
-    <>
-      <header
-        role="banner"
-        className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-center px-2 pt-2.5 sm:px-4 sm:pt-3"
+    <header
+      role="banner"
+      className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-center px-2 pt-2.5 sm:px-4 sm:pt-3"
+    >
+      <div
+        ref={setClusterRef}
+        className="pointer-events-auto flex max-w-full items-center justify-center gap-2.5 sm:gap-3.5"
       >
-        <div
-          ref={navClusterRef}
-          className="pointer-events-auto flex max-w-full items-center justify-center gap-2.5 sm:gap-3.5"
-        >
-          {/* Pill-free Clarifi logo: full enlarged wordmark at top -> bouncy expressive Hexagon on scroll */}
-          <ClarifiBrand
-            scrolled={scrolled}
-            expressionKey={hexExprTick}
-            onClick={() => {
-              setHexExprTick((k) => k + 1)
-              if (scrolled) window.scrollTo({ top: 0, behavior: 'smooth' })
-              handleSelectRoute('workspace')
-            }}
-          />
+        {/* Pill-free Clarifi logo: full enlarged wordmark at top -> bouncy expressive Hexagon on scroll */}
+        <ClarifiBrand
+          scrolled={scrolled}
+          expressionKey={hexExprTick}
+          mascotDetached={tutorialActive}
+          onClick={() => {
+            setHexExprTick((k) => k + 1)
+            if (scrolled) window.scrollTo({ top: 0, behavior: 'smooth' })
+            handleSelectRoute('workspace')
+          }}
+        />
 
-          {/* Right Action Pill Group: true see-through clear Liquid Glass */}
-          <GlassButtonGroup
-            aria-label="Navigation controls"
-            size="md"
-            material="clear"
-            tint={navTint}
-            className="text-neutral-950 dark:text-neutral-100"
-          >
-            {isAuthenticated && (
-              <>
-                <GlassButtonGroupItem
-                  reveal={compactNav ? undefined : sidebarOpen ? 'Hide list' : 'History'}
-                  aria-label="Toggle chat history sidebar"
-                  aria-pressed={sidebarOpen}
-                  onClick={onToggleSidebar}
-                >
-                  <HugeiconsIcon icon={SidebarLeftIcon} />
-                </GlassButtonGroupItem>
+        {/* Right Action Pill Group wrapped in Select-style gooey stretch Liquid Glass Popover */}
+        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+          <GlassPopupContext.Provider value={menuPopup}>
+            <div ref={setMenuGroupEl} className="inline-flex">
+              <GlassButtonGroup
+                aria-label="Navigation controls"
+                size="md"
+                material="clear"
+                tint={navTint}
+                className="text-neutral-950 dark:text-neutral-100"
+              >
+                {isAuthenticated && (
+                  <>
+                    <GlassButtonGroupItem
+                      reveal={compactNav ? undefined : sidebarOpen ? 'Hide list' : 'History'}
+                      aria-label="Toggle chat history sidebar"
+                      aria-pressed={sidebarOpen}
+                      onClick={onToggleSidebar}
+                    >
+                      <HugeiconsIcon icon={SidebarLeftIcon} />
+                    </GlassButtonGroupItem>
 
-                <GlassButtonGroupItem
-                  reveal={compactNav ? undefined : 'New brief'}
-                  aria-label="Start new brief"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onNewBrief()
-                  }}
-                >
-                  <HugeiconsIcon icon={Add01Icon} />
-                </GlassButtonGroupItem>
+                    <GlassButtonGroupItem
+                      reveal={compactNav ? undefined : 'New brief'}
+                      aria-label="Start new brief"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onNewBrief()
+                      }}
+                    >
+                      <HugeiconsIcon icon={Add01Icon} />
+                    </GlassButtonGroupItem>
 
-                <GlassButtonGroupSeparator />
-              </>
-            )}
+                    <GlassButtonGroupSeparator />
+                  </>
+                )}
 
-            {/* Adam Perlis-style 2-line hamburger pill morphing into X */}
-            <GlassButtonGroupItem
-              aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((prev) => !prev)}
-              className="w-11 px-0"
-            >
-              <span aria-hidden className="relative flex size-5 flex-col items-center justify-center">
-                <span
-                  className={`block h-[1.5px] w-4 rounded-full bg-current transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${
-                    menuOpen ? 'translate-y-[0.75px] rotate-45' : '-translate-y-[2.75px]'
-                  }`}
+                {/* 2-line hamburger trigger opening with Select gooey stretch & snap animation (no dropdown arrow) */}
+                <PopoverTrigger
+                  render={
+                    <GlassButtonGroupItem
+                      aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                      className="w-11 px-0"
+                    >
+                      <span aria-hidden className="relative flex size-5 flex-col items-center justify-center">
+                        <span
+                          className={`block h-[1.5px] w-4 rounded-full bg-current transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${
+                            menuOpen ? 'translate-y-[0.75px] rotate-45' : '-translate-y-[2.75px]'
+                          }`}
+                        />
+                        <span
+                          className={`block h-[1.5px] w-4 rounded-full bg-current transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${
+                            menuOpen ? '-translate-y-[0.75px] -rotate-45' : 'translate-y-[2.75px]'
+                          }`}
+                        />
+                      </span>
+                    </GlassButtonGroupItem>
+                  }
                 />
-                <span
-                  className={`block h-[1.5px] w-4 rounded-full bg-current transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${
-                    menuOpen ? '-translate-y-[0.75px] -rotate-45' : 'translate-y-[2.75px]'
-                  }`}
-                />
-              </span>
-            </GlassButtonGroupItem>
 
-            {isAuthenticated && (
-              <>
-                <GlassButtonGroupSeparator />
+                {isAuthenticated && (
+                  <>
+                    <GlassButtonGroupSeparator />
 
-                {/* Dark Mode Toggle hidden on Login/Signup page; shown inside workspace */}
-                <GlassButtonGroupItem
-                  aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-                  aria-pressed={theme === 'dark'}
-                  onClick={(e) => {
-                    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark'
-                    sweepToggleTheme(next, e.currentTarget, onChangeTheme)
-                  }}
-                  className="px-0"
-                >
-                  <HugeiconsIcon icon={theme === 'dark' ? Sun03Icon : Moon02Icon} />
-                </GlassButtonGroupItem>
-              </>
-            )}
-          </GlassButtonGroup>
-        </div>
-      </header>
+                    {/* Dark Mode Toggle hidden on Login/Signup page; shown inside workspace */}
+                    <GlassButtonGroupItem
+                      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                      aria-pressed={theme === 'dark'}
+                      onClick={(e) => {
+                        const next: ThemeMode = theme === 'dark' ? 'light' : 'dark'
+                        sweepToggleTheme(next, e.currentTarget, onChangeTheme)
+                      }}
+                      className="px-0"
+                    >
+                      <HugeiconsIcon icon={theme === 'dark' ? Sun03Icon : Moon02Icon} />
+                    </GlassButtonGroupItem>
+                  </>
+                )}
+              </GlassButtonGroup>
+            </div>
 
-      {/* Adam Perlis-inspired floating inset card drawer */}
-      <AnimatePresence>
-        {menuOpen && (
-          <motion.div
-            key="menu-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="fixed inset-0 z-[35] bg-neutral-950/15 backdrop-blur-[3px] dark:bg-black/45"
-            onClick={() => setMenuOpen(false)}
-          >
-            <motion.nav
+            {/* Gooey Select-style Liquid Glass Menu Popover aligned cleanly vertically with the navbar pill */}
+            <PopoverContent
+              data-glass-popup=""
+              data-glass-skip=""
               aria-label="Main menu"
-              initial={{ opacity: 0, scale: 0.96, y: -14 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: -10 }}
-              transition={{ type: 'spring', bounce: 0, duration: 0.36 }}
-              style={{ transformOrigin: 'top center' }}
-              onClick={(e) => e.stopPropagation()}
-              className="fixed inset-3 z-[35] flex flex-col justify-between overflow-y-auto rounded-[28px] bg-white px-6 pt-24 pb-8 text-neutral-950 shadow-[0_24px_70px_-24px_rgba(0,0,0,0.22)] ring-1 ring-black/[0.06] sm:inset-5 sm:px-12 dark:bg-[#0d0e10] dark:text-neutral-100 dark:ring-white/10"
+              anchor={menuGroupEl}
+              side="bottom"
+              align="center"
+              sideOffset={12}
+              collisionPadding={16}
+              className="group/glass z-50 w-[min(23.5rem,calc(100vw-2rem))] rounded-[26px] p-4 text-neutral-950 outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-950 dark:text-white"
             >
-              <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center">
-                <p className="mb-6 font-mono text-xs tracking-wider text-neutral-400 uppercase dark:text-neutral-500">
-                  {isAuthenticated
-                    ? `${profile.studioName || profile.name} · ${profile.discipline}`
-                    : 'Clarifi · Freelancer Intake Studio'}
-                </p>
+              <GlassPopupSurface popup={menuPopup} />
+              <GlassPopupContext.Provider value={null}>
+                <div data-glass-list="" className="no-scrollbar flex max-h-[calc(100dvh-6rem)] flex-col gap-2 overflow-y-auto">
+                  <div className="flex items-center justify-end px-1">
+                    <button
+                      type="button"
+                      data-glass-pick=""
+                      aria-label="Close navigation menu"
+                      onClick={() => setMenuOpen(false)}
+                      className="cursor-pointer rounded-full p-1.5 opacity-60 transition-opacity hover:bg-current/10 hover:opacity-100"
+                    >
+                      <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
+                    </button>
+                  </div>
 
-                {isAuthenticated ? (
-                  <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.08]">
-                    {MENU_ITEMS.map((item, idx) => {
-                      const active = activeRoute === item.id
-                      return (
-                        <motion.li
-                          key={item.id}
-                          initial={{ opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: 0.04 + idx * 0.035, duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
-                        >
+                  {isAuthenticated ? (
+                    <nav aria-label="Primary navigation" className="flex flex-col gap-0.5">
+                      {MENU_ITEMS.map((item, idx) => {
+                        const active = activeRoute === item.id
+                        return (
                           <button
+                            key={item.id}
                             type="button"
+                            data-glass-item=""
+                            style={{ '--glass-i': idx } as CSSProperties}
                             onClick={() => handleSelectRoute(item.id)}
-                            className={`group flex w-full cursor-pointer items-center justify-between py-4 text-left transition-transform duration-150 active:scale-[0.99] ${
-                              active
-                                ? 'text-neutral-950 dark:text-white'
-                                : 'text-neutral-400 hover:text-neutral-900 dark:text-neutral-500 dark:hover:text-neutral-100'
+                            className={`group flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors duration-150 hover:bg-current/[0.07] active:scale-[0.99] ${
+                              active ? 'bg-current/[0.08]' : ''
                             }`}
                           >
-                            <div className="flex items-baseline gap-4 sm:gap-6">
-                              <span className="font-mono text-xs tabular-nums text-neutral-400 dark:text-neutral-500">
-                                {item.num}
+                            <div className="min-w-0">
+                              <span className="block truncate text-[15px] font-medium tracking-tight">
+                                {item.label}
                               </span>
-                              <div>
-                                <span className="block text-2xl font-medium tracking-[-0.025em] sm:text-[28px]">
-                                  {item.label}
-                                </span>
-                                <span className="mt-0.5 block text-xs text-neutral-500 dark:text-neutral-400">
-                                  {item.hint}
-                                </span>
-                              </div>
+                              <span className="block truncate text-[11px] opacity-55">
+                                {item.hint}
+                              </span>
                             </div>
                             <HugeiconsIcon
                               icon={ArrowRight02Icon}
-                              className={`size-5 transition-transform duration-200 group-hover:translate-x-1 ${
-                                active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                              className={`size-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${
+                                active ? 'opacity-90' : 'opacity-0 group-hover:opacity-75'
                               }`}
                             />
                           </button>
-                        </motion.li>
-                      )
-                    })}
+                        )
+                      })}
 
-                    <motion.li
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.19, duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
-                    >
+                      <div className="my-1 border-t border-current/10" />
+
                       <button
                         type="button"
+                        data-glass-item=""
+                        style={{ '--glass-i': MENU_ITEMS.length } as CSSProperties}
                         onClick={() => {
                           setMenuOpen(false)
                           onSignOut()
                         }}
-                        className="group flex w-full cursor-pointer items-center justify-between py-4 text-left text-neutral-400 transition-colors hover:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400"
+                        className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left text-rose-600 transition-colors duration-150 hover:bg-rose-500/12 active:scale-[0.99] dark:text-rose-400"
                       >
-                        <div className="flex items-baseline gap-4 sm:gap-6">
-                          <span className="font-mono text-xs tabular-nums text-neutral-400 dark:text-neutral-500">
-                            05
+                        <div className="min-w-0">
+                          <span className="block truncate text-[15px] font-medium tracking-tight">
+                            Sign out
                           </span>
-                          <div>
-                            <span className="block text-2xl font-medium tracking-[-0.025em] sm:text-[28px]">
-                              Sign out
-                            </span>
-                            <span className="mt-0.5 block text-xs text-neutral-500 dark:text-neutral-400">
-                              Return to login & onboarding flow
-                            </span>
-                          </div>
+                          <span className="block truncate text-[11px] opacity-75">
+                            Return to login & onboarding flow
+                          </span>
                         </div>
                       </button>
-                    </motion.li>
-                  </ul>
-                ) : (
-                  <div className="rounded-3xl border border-black/[0.06] bg-neutral-50/70 p-8 dark:border-white/10 dark:bg-white/[0.04]">
-                    <p className="text-2xl font-medium tracking-tight text-neutral-950 dark:text-white">
-                      Sign in or complete onboarding first
-                    </p>
-                    <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-                      Tell Clarifi about your freelance services and typical clients so every review and draft question matches your workflow.
-                    </p>
-                  </div>
-                )}
-              </div>
+                    </nav>
+                  ) : (
+                    <div className="rounded-2xl bg-current/[0.06] px-3.5 py-3">
+                      <p className="text-sm font-semibold">Sign in or complete onboarding first</p>
+                      <p className="mt-1 text-xs leading-relaxed opacity-70">
+                        Tell Clarifi about your freelance services and typical clients so every review and draft question matches your workflow.
+                      </p>
+                    </div>
+                  )}
 
-              <div className="mx-auto flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-5 text-xs text-neutral-500 dark:border-white/10 dark:text-neutral-400">
-                <span>
-                  {activeProjectTitle
-                    ? `Active: ${activeProjectTitle} · Iteration ${activeIteration ?? 0}/2`
-                    : 'No integrations required · Frontend prototype'}
-                </span>
-                <span className="font-mono">Press Esc to close</span>
-              </div>
-            </motion.nav>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
+                  <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-current/10 px-1 pt-2.5 text-[11px]">
+                    {isAuthenticated && onReplayTutorial ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false)
+                          onReplayTutorial()
+                        }}
+                        className="cursor-pointer rounded-full border border-current/15 bg-current/[0.06] px-2.5 py-0.5 font-medium opacity-85 transition-opacity hover:opacity-100"
+                      >
+                        Replay guide tour
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    <span className="font-mono opacity-60">Esc to close</span>
+                  </div>
+                </div>
+              </GlassPopupContext.Provider>
+            </PopoverContent>
+          </GlassPopupContext.Provider>
+        </Popover>
+      </div>
+    </header>
   )
 }

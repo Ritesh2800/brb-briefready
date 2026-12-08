@@ -1746,7 +1746,22 @@ function createEngine(): GlassEngine | null {
   const around = layer()
   if (!around.ctx) return null
   /** `busy`: a picture is due (or was taken) while something on the page moved or was lit: it is taken once all is still. */
-  type Mirrored = { pic: Picture; w: number; h: number; at: number; left: number; top: number; reach: number; due: boolean; timer: number; busy: boolean }
+  type Mirrored = {
+    pic: Picture
+    w: number
+    h: number
+    at: number
+    left: number
+    top: number
+    reach: number
+    due: boolean
+    timer: number
+    busy: boolean
+    blend: Layer | null
+    target: Layer | null
+    glideUntil: number
+    surfaceCss: string
+  }
   /** The pictures of the surroundings taken on this frame. */
   const pictured: Mirrored[] = []
   const mirrored = new Map<GlassView, Mirrored>()
@@ -1754,6 +1769,9 @@ function createEngine(): GlassEngine | null {
   const AROUND_SCALE = 0.5
   /** It is taken again this often, at most (ms). */
   const AROUND_EVERY = 400
+  /** Fluid sampling cadence & crossfade duration for `live` rim reflection views. */
+  const AROUND_LIVE_EVERY = 38
+  const AROUND_GLIDE_MS = 320
   /**
    * While something on the page moves or is lit, a picture already taken is kept, at most this long
    * (ms), and taken again once all is still: taken half way, it would keep a neighbour lit by a
@@ -2489,17 +2507,39 @@ function createEngine(): GlassEngine | null {
     let picture: Mirrored | undefined
     if (f) {
       let a = mirrored.get(v)
-      if (!a) mirrored.set(v, (a = { pic: { tex: null, w: 0, h: 0 }, w: 0, h: 0, at: 0, left: 0, top: 0, reach: 0, due: true, timer: 0, busy: false }))
+      if (!a)
+        mirrored.set(
+          v,
+          (a = {
+            pic: { tex: null, w: 0, h: 0 },
+            w: 0,
+            h: 0,
+            at: 0,
+            left: 0,
+            top: 0,
+            reach: 0,
+            due: true,
+            timer: 0,
+            busy: false,
+            blend: null,
+            target: null,
+            glideUntil: 0,
+            surfaceCss: '',
+          }),
+        )
       const taken = a
       const reach = clamp(f.height * MIRROR.reach, MIRROR.reachMin, Math.max(MIRROR.reachMin, MIRROR.reachMax))
       const aw = Math.max(2, Math.ceil((m.width + 2 * reach) * AROUND_SCALE))
       const ah = Math.max(2, Math.ceil((m.height + 2 * reach) * AROUND_SCALE))
       const now = performance.now()
-      if (refresh || (f.live && repaint) || a.w !== aw || a.h !== ah || a.reach !== reach) a.due = true
+      const every = f.live ? AROUND_LIVE_EVERY : AROUND_EVERY
+      const surfCss = rgbCss(m.surface)
+      const sizeChanged = a.w !== aw || a.h !== ah || a.reach !== reach || (f.live && a.surfaceCss !== surfCss)
+      if (refresh || (f.live && repaint) || sizeChanged) a.due = true
       if (a.due && a.w && busy && !f.live && now - a.at < AROUND_WAIT) {
         // It waits for all to be still (see AROUND_WAIT): the picture it has is kept meanwhile.
         a.busy = true
-      } else if (a.due && a.w && now - a.at < AROUND_EVERY) {
+      } else if (a.due && a.w && !sizeChanged && now - a.at < every) {
         if (!a.timer)
           a.timer = window.setTimeout(
             () => {
@@ -2508,10 +2548,86 @@ function createEngine(): GlassEngine | null {
               v.repaint = true
               wake()
             },
-            AROUND_EVERY - (now - a.at),
+            every - (now - a.at),
           )
       } else if (a.due) {
         a.due = false
+        if (f.live) {
+          a.target ??= layer()
+          a.blend ??= layer()
+          const hadPrev = a.w > 0 && !sizeChanged && !!a.blend.ctx
+          if (a.target.canvas.width !== aw || a.target.canvas.height !== ah) {
+            a.target.canvas.width = aw
+            a.target.canvas.height = ah
+          }
+          if (a.blend.canvas.width !== aw || a.blend.canvas.height !== ah) {
+            a.blend.canvas.width = aw
+            a.blend.canvas.height = ah
+          }
+          const tc = a.target.ctx!
+          tc.setTransform(1, 0, 0, 1, 0, 0)
+          tc.fillStyle = surfCss
+          tc.fillRect(0, 0, aw, ah)
+          tc.setTransform(AROUND_SCALE, 0, 0, AROUND_SCALE, reach * AROUND_SCALE, reach * AROUND_SCALE)
+          f.paint(tc, reach)
+          a.surfaceCss = surfCss
+          a.at = now
+          a.left = m.left
+          a.top = m.top
+          a.reach = reach
+          if (!hadPrev) {
+            const bc = a.blend.ctx!
+            bc.setTransform(1, 0, 0, 1, 0, 0)
+            bc.clearRect(0, 0, aw, ah)
+            bc.drawImage(a.target.canvas, 0, 0)
+            if (around.canvas.width !== aw || around.canvas.height !== ah) {
+              around.canvas.width = aw
+              around.canvas.height = ah
+            }
+            const c = around.ctx!
+            c.setTransform(1, 0, 0, 1, 0, 0)
+            c.clearRect(0, 0, aw, ah)
+            c.drawImage(a.blend.canvas, 0, 0)
+            picture = a
+            a.w = aw
+            a.h = ah
+            a.glideUntil = 0
+            fresh = false
+          } else {
+            a.w = aw
+            a.h = ah
+            a.glideUntil = now + AROUND_GLIDE_MS
+          }
+        } else {
+          if (around.canvas.width !== aw || around.canvas.height !== ah) {
+            around.canvas.width = aw
+            around.canvas.height = ah
+          }
+          const c = around.ctx!
+          c.setTransform(1, 0, 0, 1, 0, 0)
+          c.clearRect(0, 0, aw, ah)
+          c.setTransform(AROUND_SCALE, 0, 0, AROUND_SCALE, reach * AROUND_SCALE, reach * AROUND_SCALE)
+          f.paint(c, reach)
+          picture = a
+          a.w = aw
+          a.h = ah
+          a.at = now
+          a.left = m.left
+          a.top = m.top
+          a.reach = reach
+          pictured.push(a)
+          fresh = false
+        }
+      }
+      if (f.live && a.glideUntil > 0 && a.target?.ctx && a.blend?.ctx && a.w === aw && a.h === ah) {
+        const settling = now < a.glideUntil
+        const alpha = settling ? clamp(1 - Math.exp(-frameDt * 12), 0.14, 0.45) : 1
+        const bc = a.blend.ctx
+        bc.save()
+        bc.setTransform(1, 0, 0, 1, 0, 0)
+        bc.globalAlpha = alpha
+        bc.drawImage(a.target.canvas, 0, 0)
+        bc.restore()
         if (around.canvas.width !== aw || around.canvas.height !== ah) {
           around.canvas.width = aw
           around.canvas.height = ah
@@ -2519,16 +2635,9 @@ function createEngine(): GlassEngine | null {
         const c = around.ctx!
         c.setTransform(1, 0, 0, 1, 0, 0)
         c.clearRect(0, 0, aw, ah)
-        c.setTransform(AROUND_SCALE, 0, 0, AROUND_SCALE, reach * AROUND_SCALE, reach * AROUND_SCALE)
-        f.paint(c, reach)
+        c.drawImage(a.blend.canvas, 0, 0)
         picture = a
-        a.w = aw
-        a.h = ah
-        a.at = now
-        a.left = m.left
-        a.top = m.top
-        a.reach = reach
-        pictured.push(a)
+        if (!settling) a.glideUntil = 0
         fresh = false
       }
       set('uAroundBox', (a.left - m.left - a.reach) / unit, (a.top - m.top - a.reach) / unit, a.w / AROUND_SCALE / unit, a.h / AROUND_SCALE / unit)
@@ -2777,10 +2886,12 @@ function createEngine(): GlassEngine | null {
 
   let raf = 0
   let last = 0
+  let frameDt = 1 / 60
   const frame = (now: number) => {
     raf = 0
     if (dead) return
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
+    frameDt = dt
     last = now
     const still = reduced.matches
     const target = pointer.active && !still ? 1 : 0
@@ -2850,6 +2961,13 @@ function createEngine(): GlassEngine | null {
     if (running) for (const a of pictured) a.busy = true
     pictured.length = 0
     ranLast = running
+    // Keep advancing smoothly while any live reflection view is gliding toward its latest sample.
+    for (const [v, a] of mirrored) {
+      if (v.visible && a.glideUntil > 0) {
+        v.repaint = true
+        running = true
+      }
+    }
     if (running) wake()
     else {
       if (!raf) last = 0
@@ -3142,6 +3260,8 @@ function createEngine(): GlassEngine | null {
       if (a) {
         mirrored.delete(v)
         clearTimeout(a.timer)
+        if (a.blend) a.blend.canvas.width = a.blend.canvas.height = 0
+        if (a.target) a.target.canvas.width = a.target.canvas.height = 0
         gl.deleteTexture(a.pic.tex)
       }
       const p = painted.get(v)

@@ -1,21 +1,29 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 
+import { buildQuestionnaire, type QuestionSeed } from '@/lib/questionnaire'
 import { createClient } from '@/lib/supabase/server'
+import type { InteractiveQuestion } from '@/types/brief'
 
 // Public endpoints for the client form at /f/<token>. No login: access is by the unguessable
 // share token, and the database functions only expose the form's questions.
 
 const Token = z.string().regex(/^[0-9a-f]{32}$/)
 
-export interface PublicForm {
+interface FormRow {
   title: string
   clientName: string
   freelancerName: string
   studioName: string
   open: boolean
   iteration: number
-  questions: { id: string; question: string; priority: string }[]
+  /** category / reason are only returned once migration 20261208000000 is applied. */
+  questions: QuestionSeed[]
+}
+
+/** What the client form page receives: the questionnaire, one question per screen. */
+export interface PublicForm extends Omit<FormRow, 'questions'> {
+  questions: InteractiveQuestion[]
 }
 
 /** GET /api/forms/:token */
@@ -30,7 +38,9 @@ export async function GET(_request: NextRequest, ctx: RouteContext<'/api/forms/[
     return NextResponse.json({ error: 'load_failed' }, { status: 500 })
   }
   if (!data) return NextResponse.json({ error: 'not_found' }, { status: 404 })
-  return NextResponse.json({ form: data as PublicForm }, { headers: { 'Cache-Control': 'no-store' } })
+  const row = data as FormRow
+  const form: PublicForm = { ...row, questions: buildQuestionnaire(row.questions ?? []) }
+  return NextResponse.json({ form }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 const Submit = z
@@ -42,6 +52,8 @@ const Submit = z
           questionId: z.string().max(100),
           question: z.string().max(1000),
           answer: z.string().max(2000),
+          kind: z.enum(['mcq', 'text']).optional(),
+          choices: z.array(z.string().max(300)).max(8).optional(),
         }),
       )
       .min(1)

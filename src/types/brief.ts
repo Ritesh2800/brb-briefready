@@ -119,10 +119,47 @@ export interface FollowUpEntry {
   summaryNote: string
 }
 
+/**
+ * Client questionnaire shown at /f/<shareToken>. Built from the brief's included questions by
+ * buildQuestionnaire() (src/lib/questionnaire.ts): `kind === 'mcq'` renders option cards (plus an
+ * optional note), `kind === 'text'` an open text box. One question is shown at a time.
+ */
+export type QuestionnaireItemKind = 'mcq' | 'text'
+
+export interface QuestionnaireOption {
+  id: string
+  label: string
+  hint?: string
+}
+
+export interface InteractiveQuestion {
+  id: string
+  /** Determines UI input control: 'mcq' (option cards) or 'text' (open text area) */
+  kind: QuestionnaireItemKind
+  prompt: string
+  helperText?: string
+  category: TrackerCategory
+  /** 'original-draft' maps from DraftQuestion items; 'ai-deep-dive' adds creative follow-up context */
+  source: 'original-draft' | 'ai-deep-dive'
+  required: boolean
+  /** Provided when kind === 'mcq' */
+  options?: QuestionnaireOption[]
+  allowMultiple?: boolean
+  /** Allows adding a quick custom note alongside an MCQ choice */
+  allowCustomInput?: boolean
+  /** Provided when kind === 'text' (or custom input note) */
+  placeholder?: string
+}
+
 export interface FormSubmissionAnswer {
   questionId: string
   question: string
+  /** Full answer as text (chosen options + note for multiple choice). This is what follow-up rounds read. */
   answer: string
+  /** How the question was asked on the form. Missing on submissions from the older text-only form. */
+  kind?: QuestionnaireItemKind
+  /** Option labels the client picked, for multiple-choice questions. */
+  choices?: string[]
 }
 
 /** Answers a client sent through the public form link. */

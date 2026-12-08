@@ -25,7 +25,7 @@ interface AuthOnboardingProps {
   /** Persists the onboarding answers (PATCH /api/profile). Rejects on failure. */
   onSaveOnboarding: (profile: FreelancerProfile) => Promise<void>
   /** Called after a successful save, inside the page sweep. */
-  onComplete: (profile: FreelancerProfile) => void
+  onComplete: (profile: FreelancerProfile, meta?: { source: 'signup' | 'login' }) => void
   onSignOut: () => void
 }
 
@@ -349,7 +349,7 @@ export function AuthOnboarding({
                     sweep={{
                       from: 'center',
                       colors: SWEEP_TO_WORKSPACE,
-                      change: () => onComplete(buildProfile()),
+                      change: () => onComplete(buildProfile(), { source: 'signup' }),
                     }}
                   >
                     Enter Clarifi

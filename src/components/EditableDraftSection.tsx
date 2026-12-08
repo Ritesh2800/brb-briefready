@@ -7,6 +7,7 @@ import {
   Copy01Icon,
   Delete02Icon,
   Link02Icon,
+  Message02Icon,
   ViewIcon,
 } from '@hugeicons/core-free-icons'
 import { motion } from 'motion/react'
@@ -26,6 +27,7 @@ import { gatherPage } from '@/components/liquid-glass/glass-gather'
 import { lightGlass } from '@/components/liquid-glass/glass-layer'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { shareUrlFor } from '@/lib/briefsApi'
+import { hasPendingAnswers } from '@/lib/questionnaire'
 import type { BriefProject, DraftQuestion } from '@/types/brief'
 
 interface EditableDraftSectionProps {
@@ -36,12 +38,14 @@ interface EditableDraftSectionProps {
     questions?: DraftQuestion[]
   }) => void
   onOpenFormPreview: () => void
+  onViewResponse: () => void
 }
 
 export function EditableDraftSection({
   project,
   onUpdateDraft,
   onOpenFormPreview,
+  onViewResponse,
 }: EditableDraftSectionProps) {
   const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'brief-doc'>('edit')
   const [newQOpen, setNewQOpen] = useState(false)
@@ -167,24 +171,20 @@ export function EditableDraftSection({
 
   return (
     <motion.section
+      data-tutorial-target="editable-draft"
       aria-label="Editable AI Draft & Client Questions"
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.08, type: 'spring', bounce: 0, duration: 0.42 }}
-      className="br-card-shadow rounded-[26px] border border-black/[0.07] bg-white p-5 sm:p-6 dark:border-white/10 dark:bg-[#0d0e10]"
+      className="lg3d-stage rounded-[28px] p-6 sm:p-7"
     >
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] pb-4 dark:border-white/[0.08]">
-        <div>
-          <p className="font-mono text-[11px] font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500">
-            03 · Ready-to-Send Client Questions
-          </p>
-          <h2 className="mt-0.5 text-lg font-semibold tracking-[-0.02em] text-neutral-950 sm:text-xl dark:text-white">
-            Editable Draft & Verified Brief
-          </h2>
-        </div>
+        <h2 className="text-lg font-semibold tracking-[-0.02em] text-neutral-950 sm:text-xl dark:text-white">
+          Editable Draft & Verified Brief
+        </h2>
 
-        <div className="max-w-full overflow-x-auto pb-0.5">
+        <div className="no-scrollbar -m-1 max-w-full overflow-x-auto overflow-y-hidden p-1">
           <GlassTabs
             aria-label="Draft view mode"
             size="sm"
@@ -199,11 +199,11 @@ export function EditableDraftSection({
         </div>
       </div>
 
-      {/* Main Content Area — compact and scannable */}
+      {/* Main Content Area — spacious 3D Liquid Glass surfaces */}
       {viewMode === 'edit' && (
-        <div className="mt-4 space-y-3">
-          {/* Compact Intro */}
-          <div className="flex flex-col gap-1">
+        <div className="mt-5 space-y-4">
+          {/* Opening */}
+          <div className="flex flex-col gap-1.5">
             <label
               htmlFor="draft-intro"
               className="font-mono text-[10px] font-medium text-neutral-400 uppercase dark:text-neutral-500"
@@ -215,20 +215,17 @@ export function EditableDraftSection({
               type="text"
               value={project.draftIntro}
               onChange={(e) => onUpdateDraft({ draftIntro: e.target.value })}
-              className="h-10 w-full rounded-xl border border-black/[0.07] bg-neutral-50/70 px-3.5 text-sm text-neutral-900 outline-none focus:border-black/20 focus:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:focus:border-white/25 dark:focus:bg-white/[0.07]"
+              className="h-10 w-full rounded-xl border border-black/[0.07] bg-black/[0.035] px-3.5 text-sm text-neutral-900 outline-none focus:border-black/20 focus:bg-white/80 dark:border-white/10 dark:bg-white/[0.045] dark:text-neutral-100 dark:focus:border-white/25 dark:focus:bg-white/[0.08]"
             />
           </div>
 
           {/* Inline Single-Row Editable Questions: [Checkbox] Q1 [Editable Input] [Controls] */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] font-medium text-neutral-400 uppercase dark:text-neutral-500">
-                Questions (Check, edit inline, or reorder)
-              </span>
+          <div className="space-y-3">
+            <div className="flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setNewQOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-black/[0.08] bg-neutral-50 px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-200 dark:hover:bg-white/[0.1]"
+                className="lg3d-tile inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium text-neutral-700 active:scale-[0.97] dark:text-neutral-200"
               >
                 <HugeiconsIcon icon={Add01Icon} className="size-3" />
                 Add question
@@ -243,10 +240,8 @@ export function EditableDraftSection({
               project.questions.map((q, index) => (
                 <div
                   key={q.id}
-                  className={`flex items-center gap-1.5 rounded-2xl border px-2.5 py-2 transition-colors sm:gap-2.5 sm:px-3 ${
-                    q.included
-                      ? 'border-black/[0.07] bg-white dark:border-white/10 dark:bg-white/[0.03]'
-                      : 'border-black/[0.04] bg-neutral-50/70 opacity-60 dark:border-white/[0.05] dark:bg-white/[0.015]'
+                  className={`lg3d-tile flex items-center gap-2 rounded-[20px] px-3.5 py-2.5 sm:gap-3 sm:px-4 ${
+                    q.included ? '' : 'opacity-55'
                   }`}
                 >
                   <div className="shrink-0">
@@ -267,7 +262,7 @@ export function EditableDraftSection({
                     aria-label={`Edit question ${index + 1}`}
                     value={q.question}
                     onChange={(e) => updateQuestion(q.id, { question: e.target.value })}
-                    className="h-9 min-w-0 flex-1 rounded-lg bg-transparent px-1.5 text-sm text-neutral-900 outline-none focus:bg-neutral-50 focus:ring-1 focus:ring-black/10 sm:px-2 dark:text-neutral-100 dark:focus:bg-white/[0.05] dark:focus:ring-white/15"
+                    className="h-9 min-w-0 flex-1 rounded-xl bg-transparent px-2 text-sm text-neutral-900 outline-none focus:bg-black/[0.03] focus:ring-1 focus:ring-black/10 dark:text-neutral-100 dark:focus:bg-white/[0.05] dark:focus:ring-white/15"
                   />
 
                   <div className="flex shrink-0 items-center gap-0.5">
@@ -276,7 +271,7 @@ export function EditableDraftSection({
                       aria-label="Move question up"
                       disabled={index === 0}
                       onClick={() => moveQuestion(index, -1)}
-                      className="cursor-pointer rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-30 dark:hover:bg-white/10 dark:hover:text-white"
+                      className="cursor-pointer rounded-lg p-1.5 text-neutral-400 hover:bg-black/5 hover:text-neutral-800 disabled:opacity-30 dark:hover:bg-white/10 dark:hover:text-white"
                     >
                       <HugeiconsIcon icon={ArrowUp01Icon} className="size-3.5" />
                     </button>
@@ -285,7 +280,7 @@ export function EditableDraftSection({
                       aria-label="Move question down"
                       disabled={index === project.questions.length - 1}
                       onClick={() => moveQuestion(index, 1)}
-                      className="cursor-pointer rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-30 dark:hover:bg-white/10 dark:hover:text-white"
+                      className="cursor-pointer rounded-lg p-1.5 text-neutral-400 hover:bg-black/5 hover:text-neutral-800 disabled:opacity-30 dark:hover:bg-white/10 dark:hover:text-white"
                     >
                       <HugeiconsIcon icon={ArrowDown01Icon} className="size-3.5" />
                     </button>
@@ -293,7 +288,7 @@ export function EditableDraftSection({
                       type="button"
                       aria-label="Remove question"
                       onClick={() => removeQuestion(q.id)}
-                      className="cursor-pointer rounded-lg p-1 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                      className="cursor-pointer rounded-lg p-1.5 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                     >
                       <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
                     </button>
@@ -303,8 +298,8 @@ export function EditableDraftSection({
             )}
           </div>
 
-          {/* Compact Closing */}
-          <div className="flex flex-col gap-1">
+          {/* Closing */}
+          <div className="flex flex-col gap-1.5">
             <label
               htmlFor="draft-closing"
               className="font-mono text-[10px] font-medium text-neutral-400 uppercase dark:text-neutral-500"
@@ -316,15 +311,15 @@ export function EditableDraftSection({
               type="text"
               value={project.draftClosing}
               onChange={(e) => onUpdateDraft({ draftClosing: e.target.value })}
-              className="h-10 w-full rounded-xl border border-black/[0.07] bg-neutral-50/70 px-3.5 text-sm text-neutral-900 outline-none focus:border-black/20 focus:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:focus:border-white/25 dark:focus:bg-white/[0.07]"
+              className="h-10 w-full rounded-xl border border-black/[0.07] bg-black/[0.035] px-3.5 text-sm text-neutral-900 outline-none focus:border-black/20 focus:bg-white/80 dark:border-white/10 dark:bg-white/[0.045] dark:text-neutral-100 dark:focus:border-white/25 dark:focus:bg-white/[0.08]"
             />
           </div>
         </div>
       )}
 
       {viewMode === 'preview' && (
-        <div className="mt-4 rounded-2xl border border-black/[0.07] bg-neutral-50/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
-          <p className="mb-1.5 font-mono text-[10px] text-neutral-400 uppercase dark:text-neutral-500">
+        <div className="mt-5 rounded-2xl border border-black/[0.07] bg-black/[0.035] p-4 dark:border-white/10 dark:bg-white/[0.04]">
+          <p className="mb-2 font-mono text-[10px] text-neutral-400 uppercase dark:text-neutral-500">
             Direct Copy-Paste Client Message
           </p>
           <pre className="font-sans text-sm leading-[1.65] whitespace-pre-wrap text-neutral-800 dark:text-neutral-200">
@@ -334,8 +329,8 @@ export function EditableDraftSection({
       )}
 
       {viewMode === 'brief-doc' && (
-        <div className="mt-4 rounded-2xl border border-black/[0.07] bg-neutral-50/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
-          <p className="mb-1.5 font-mono text-[10px] text-neutral-400 uppercase dark:text-neutral-500">
+        <div className="mt-5 rounded-2xl border border-black/[0.07] bg-black/[0.035] p-4 dark:border-white/10 dark:bg-white/[0.04]">
+          <p className="mb-2 font-mono text-[10px] text-neutral-400 uppercase dark:text-neutral-500">
             Confirmed Brief & Deliverables Checklist
           </p>
           <pre className="font-mono text-xs leading-[1.75] whitespace-pre-wrap text-neutral-800 dark:text-neutral-200">
@@ -345,7 +340,10 @@ export function EditableDraftSection({
       )}
 
       {/* Action Row: Button-local Liquid Glass after-effect + gather ripple (no success toast clutter) */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4 dark:border-white/[0.08]">
+      <div
+        data-tutorial-target="editable-draft-actions"
+        className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4 dark:border-white/[0.08]"
+      >
         <div className="flex flex-wrap items-center gap-2.5">
           <GlassButton
             size="md"
@@ -379,6 +377,20 @@ export function EditableDraftSection({
           >
             {copiedLink ? 'Link Copied' : 'Copy Form Link'}
           </GlassButton>
+
+          {hasPendingAnswers(project) && (
+            <GlassButton
+              size="md"
+              material="clear"
+              aria-label="View Form Response"
+              className="border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+              icon={<HugeiconsIcon icon={Message02Icon} />}
+              iconPosition="start"
+              onClick={onViewResponse}
+            >
+              View Form Response
+            </GlassButton>
+          )}
         </div>
 
         <GlassButton

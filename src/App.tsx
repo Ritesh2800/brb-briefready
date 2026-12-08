@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { AuthOnboarding } from '@/components/AuthOnboarding'
 import { BriefComposer } from '@/components/BriefComposer'
+import { ClarifiTutorialGuide } from '@/components/ClarifiTutorialGuide'
 import { ClientFormPreviewDialog } from '@/components/ClientFormPreviewDialog'
 import { CursorGridBackdrop } from '@/components/CursorGridBackdrop'
 import { EditableDraftSection } from '@/components/EditableDraftSection'
@@ -27,6 +28,7 @@ import {
 import * as api from '@/lib/briefsApi'
 import type { BriefPatch } from '@/lib/briefsApi'
 import { syncReviewItemMove } from '@/lib/reviewMoves'
+import { attachFluidScroll } from '@/lib/smoothScroll'
 import { applyDomTheme, THEME_STORAGE_KEY, type ThemeMode } from '@/lib/themeSweep'
 import type {
   BriefAttachment,
@@ -39,6 +41,8 @@ import type {
 type AuthStatus = 'loading' | 'signed-out' | 'signed-in'
 
 const SAVE_DELAY_MS = 600
+/** Pause before the tutorial appears, so the composer has settled after scrolling to the top. */
+const TUTORIAL_DELAY_MS = 380
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback
@@ -67,9 +71,12 @@ export function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   )
   const [activeRoute, setActiveRoute] = useState<NavRoute>('workspace')
-  const [scrolled, setScrolled] = useState(false)
   const [splitPulseKey, setSplitPulseKey] = useState(1)
   const [formPreviewOpen, setFormPreviewOpen] = useState(false)
+  const [tutorialActive, setTutorialActive] = useState(false)
+  const tutorialTimerRef = useRef<number | null>(null)
+  /** Set when onboarding finishes: show the tutorial once the new user's first brief has loaded. */
+  const tutorialAfterLoadRef = useRef(false)
 
   // Load the signed-in user + profile from the auth backend (Supabase session cookie).
   useEffect(() => {
@@ -113,8 +120,34 @@ export function App() {
     applyDomTheme(isAuthenticated ? theme : 'light', { persist: false })
   }, [theme, isAuthenticated])
 
+  // ---------------------------------------------------------------------------
+  // Guided tutorial (mascot walkthrough of composer -> review -> draft)
+  // ---------------------------------------------------------------------------
+
+  const cancelTutorial = useCallback(() => {
+    if (tutorialTimerRef.current) window.clearTimeout(tutorialTimerRef.current)
+    tutorialTimerRef.current = null
+    tutorialAfterLoadRef.current = false
+    setTutorialActive(false)
+  }, [])
+
+  /** Shows the tutorial shortly after the workspace is on an empty composer. */
+  const scheduleTutorial = useCallback(() => {
+    if (tutorialTimerRef.current) window.clearTimeout(tutorialTimerRef.current)
+    setTutorialActive(false)
+    setActiveRoute('workspace')
+    if (window.innerWidth < 1024) setSidebarOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    tutorialTimerRef.current = window.setTimeout(() => {
+      tutorialTimerRef.current = null
+      setTutorialActive(true)
+    }, TUTORIAL_DELAY_MS)
+  }, [])
+
+  useEffect(() => cancelTutorial, [cancelTutorial])
+
   // Load the freelancer's briefs once they are signed in and onboarded.
-  const loadBriefs = useCallback(async () => {
+  const loadBriefs = useCallback(async (): Promise<BriefProject[] | null> => {
     setBriefsStatus('loading')
     try {
       let list = await api.listBriefs()
@@ -122,9 +155,11 @@ export function App() {
       setProjects(list)
       setActiveId((current) => (list.some((p) => p.id === current) ? current : list[0].id))
       setBriefsStatus('ready')
+      return list
     } catch (error) {
       setBriefsStatus('error')
       toast.error(errorMessage(error, 'Could not load your briefs'))
+      return null
     }
   }, [])
 
@@ -132,12 +167,22 @@ export function App() {
     if (!isAuthenticated) return
     let cancelled = false
     queueMicrotask(() => {
-      if (!cancelled) void loadBriefs()
+      if (cancelled) return
+      void loadBriefs().then((list) => {
+        if (cancelled || !tutorialAfterLoadRef.current) return
+        tutorialAfterLoadRef.current = false
+        // A new account's only brief is the empty draft loadBriefs just created: start the tutorial on it.
+        const first = list?.[0]
+        if (first && isEmptyDraft(first)) {
+          setActiveId(first.id)
+          scheduleTutorial()
+        }
+      })
     })
     return () => {
       cancelled = true
     }
-  }, [isAuthenticated, loadBriefs])
+  }, [isAuthenticated, loadBriefs, scheduleTutorial])
 
   // /onboarding is where /auth/callback sends new users; move to / once onboarding is done.
   useEffect(() => {
@@ -146,13 +191,8 @@ export function App() {
     }
   }, [authStatus, profile.onboarded])
 
-  // Track window scroll to shrink the Clarifi wordmark into the hexagon logo
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 36)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
+  // Eased wheel scrolling for the page (the Navbar tracks scroll position itself).
+  useEffect(() => attachFluidScroll(), [])
 
   // ---------------------------------------------------------------------------
   // Saving edits (debounced per brief)
@@ -236,7 +276,9 @@ export function App() {
     return { ...nextProfile, name: saved.full_name ?? nextProfile.name, onboarded: saved.onboarding_completed }
   }
 
-  const handleCompleteOnboarding = (nextProfile: FreelancerProfile) => {
+  const handleCompleteOnboarding = (nextProfile: FreelancerProfile, meta?: { source: 'signup' | 'login' }) => {
+    // Onboarding runs once per account, so a finished signup is the new user's first visit.
+    if (meta?.source === 'signup') tutorialAfterLoadRef.current = true
     setProfile({ ...nextProfile, onboarded: true })
     applyDomTheme(theme, { persist: false })
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -254,6 +296,7 @@ export function App() {
   }
 
   const handleSignOut = async () => {
+    cancelTutorial()
     await Promise.all([...pendingPatches.current.keys()].map((id) => flushPatch(id)))
     try {
       await signOut()
@@ -274,22 +317,30 @@ export function App() {
   // Brief actions
   // ---------------------------------------------------------------------------
 
-  const handleNewBrief = async () => {
+  /** Opens an empty composer; resolves false if a new brief could not be created. */
+  const handleNewBrief = async (): Promise<boolean> => {
     setActiveRoute('workspace')
     window.scrollTo({ top: 0, behavior: 'smooth' })
     // Reuse an untouched draft instead of piling up empty ones.
     const empty = projects.find(isEmptyDraft)
     if (empty) {
       setActiveId(empty.id)
-      return
+      return true
     }
     try {
       const fresh = await api.createBrief()
       setProjects((prev) => [fresh, ...prev])
       setActiveId(fresh.id)
+      return true
     } catch (error) {
       toast.error(errorMessage(error, 'Could not create a new brief'))
+      return false
     }
+  }
+
+  const handleReplayTutorial = async () => {
+    cancelTutorial()
+    if (await handleNewBrief()) scheduleTutorial()
   }
 
   const handleAnalyzeBrief = (payload: { title: string; clientName: string; rawText: string; guided: GuidedAnswers }) =>
@@ -486,6 +537,20 @@ export function App() {
     }
   }
 
+  /** Opens a brief's client form dialog, where the client's waiting answers can be applied or dismissed. */
+  const handleViewResponse = (id: string) => {
+    setActiveId(id)
+    setActiveRoute('workspace')
+    setSplitPulseKey((k) => k + 1)
+    setFormPreviewOpen(true)
+    api.getBrief(id).then(
+      (fresh) => setProjects((prev) => prev.map((p) => (p.id === fresh.id ? fresh : p))),
+      () => {
+        // The dialog still shows the answers already loaded.
+      },
+    )
+  }
+
   const handleNavigate = (route: NavRoute) => {
     if (route === 'form-preview') {
       if (!activeProject || activeProject.stage === 'composer') {
@@ -545,17 +610,15 @@ export function App() {
 
       <Navbar
         isAuthenticated={isAuthenticated}
-        scrolled={scrolled}
         theme={theme}
         activeRoute={activeRoute}
         sidebarOpen={sidebarOpen}
-        profile={profile}
-        activeProjectTitle={workspaceReady ? activeProject.title : undefined}
-        activeIteration={workspaceReady ? activeProject.iteration : undefined}
+        tutorialActive={tutorialActive}
         onChangeTheme={setTheme}
         onNavigate={handleNavigate}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
         onNewBrief={() => void handleNewBrief()}
+        onReplayTutorial={() => void handleReplayTutorial()}
         onSignOut={() => void handleSignOut()}
       />
 
@@ -591,6 +654,7 @@ export function App() {
           }}
           onNewBrief={() => void handleNewBrief()}
           onDeleteProject={(id) => void handleDeleteProject(id)}
+          onViewResponse={(p) => handleViewResponse(p.id)}
         />
       ) : (
         <div className="flex min-h-dvh w-full">
@@ -599,6 +663,7 @@ export function App() {
             theme={theme}
             projects={projects}
             activeId={activeProject.id}
+            onOpenSidebar={() => setSidebarOpen(true)}
             onSelectProject={(id) => {
               void flushPatch(activeProject.id)
               setActiveId(id)
@@ -614,6 +679,7 @@ export function App() {
             onRenameProject={handleRenameProject}
             onDuplicateProject={(id) => void handleDuplicateProject(id)}
             onDeleteProject={(id) => void handleDeleteProject(id)}
+            onViewResponse={(p) => handleViewResponse(p.id)}
           />
 
           <main className="min-w-0 flex-1">
@@ -639,13 +705,13 @@ export function App() {
                   splitPulseKey={splitPulseKey}
                   onReanalyzeText={(text) => void handleReanalyzeOriginal(text)}
                   onMoveReviewItem={handleMoveReviewItem}
-                  onReplaySplit={() => setSplitPulseKey((k) => k + 1)}
                 />
 
                 <EditableDraftSection
                   project={activeProject}
                   onUpdateDraft={(patch) => patchProject(activeProject.id, patch, patch)}
                   onOpenFormPreview={() => handleNavigate('form-preview')}
+                  onViewResponse={() => handleViewResponse(activeProject.id)}
                 />
 
                 <ProjectTrackersSection project={activeProject} onToggleTodo={handleToggleTodo} />
@@ -674,6 +740,15 @@ export function App() {
           onApplySubmission={(submissionId) => handleSubmitFollowUp({ submissionId })}
           onDismissSubmission={(submissionId) => void handleDismissSubmission(submissionId)}
           onRefresh={() => void handleRefreshActive()}
+        />
+      )}
+
+      {workspaceReady && activeRoute === 'workspace' && tutorialActive && (
+        <ClarifiTutorialGuide
+          active={tutorialActive}
+          projectStage={activeProject.stage}
+          onComplete={() => setTutorialActive(false)}
+          onSkip={() => setTutorialActive(false)}
         />
       )}
     </div>

@@ -14,6 +14,7 @@ import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { GuidedQuestionsDialog } from '@/components/GuidedQuestionsDialog'
 import { ACCEPTED_FILES, MAX_UPLOAD_BYTES } from '@/lib/briefsApi'
+import { SAMPLE_PRESETS } from '@/lib/samplePresets'
 import type { BriefAttachment, BriefProject, FreelancerProfile, GuidedAnswers } from '@/types/brief'
 
 interface BriefComposerProps {
@@ -101,6 +102,16 @@ export function BriefComposer({
     void addFiles(e.dataTransfer.files)
   }
 
+  const applyPreset = (presetId: string) => {
+    const found = SAMPLE_PRESETS.find((p) => p.id === presetId)
+    if (!found) return
+    setTitle(found.title)
+    setClientName(found.clientName)
+    setText(found.text)
+    setFocused(true)
+    setActionResetKey((k) => k + 1)
+  }
+
   const runAnalysis = async () => {
     if (!text.trim()) {
       toast.error('Paste a client request first', {
@@ -133,14 +144,14 @@ export function BriefComposer({
       {/* Soft pastel bloom behind composer */}
       <div
         aria-hidden
-        className="pointer-events-none absolute top-1/2 left-1/2 -z-10 h-[320px] w-[620px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-sky-100/35 via-transparent to-amber-100/25 blur-3xl dark:from-sky-950/25 dark:via-transparent dark:to-indigo-950/20"
+        className="pointer-events-none absolute top-1/2 left-1/2 -z-10 h-[320px] w-[740px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-sky-100/35 via-transparent to-amber-100/25 blur-3xl dark:from-sky-950/25 dark:via-transparent dark:to-indigo-950/20"
       />
 
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.3 }}
-        className="relative z-10 flex w-full max-w-2xl flex-col items-center"
+        className="relative z-10 flex w-full max-w-[800px] flex-col items-center"
       >
         {/* Editorial Header */}
         <div className="mb-6 text-center">
@@ -156,20 +167,39 @@ export function BriefComposer({
           </h1>
         </div>
 
-        {/* Compact Claude/ChatGPT-proportioned Centered Composer Box */}
+        {/* Sample quick-fill pills */}
+        <div className="mb-3.5 flex flex-wrap items-center justify-center gap-2">
+          <span className="mr-1 font-mono text-[11px] text-neutral-400 dark:text-neutral-500">
+            Try sample:
+          </span>
+          {SAMPLE_PRESETS.map((preset, idx) => (
+            <button
+              key={preset.id}
+              type="button"
+              data-tutorial-sample={idx === 0 ? 'true' : undefined}
+              onClick={() => applyPreset(preset.id)}
+              className="cursor-pointer rounded-full border border-black/[0.07] bg-white/95 px-3 py-1 text-xs font-medium text-neutral-700 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:border-black/20 hover:text-neutral-950 active:scale-[0.97] dark:border-white/10 dark:bg-neutral-900/90 dark:text-neutral-300 dark:hover:border-white/25 dark:hover:text-white"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Compact translucent Centered Composer Box */}
         <div
+          data-tutorial-target="composer-card"
           onDragOver={(e) => {
             e.preventDefault()
             setDragging(true)
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
-          className={`br-card-shadow-lg relative w-full overflow-hidden rounded-[26px] border border-black/[0.08] bg-white/95 p-3.5 backdrop-blur-xl transition-colors duration-200 sm:p-4 dark:border-white/10 dark:bg-[#0d0e10]/95 ${
-            focused ? 'border-black/20 dark:border-white/25' : ''
-          } ${dragging ? 'ring-2 ring-sky-500/60 bg-sky-50/30 dark:bg-sky-950/20' : ''}`}
+          className={`lg3d-stage lg3d-stage-translucent relative w-full overflow-hidden rounded-[26px] p-3.5 sm:p-4 ${
+            focused ? 'ring-1 ring-black/15 dark:ring-white/25' : ''
+          } ${dragging ? 'ring-2 ring-sky-500/60' : ''}`}
         >
-          {/* Compact metadata row */}
-          <div className="mb-2.5 grid grid-cols-1 gap-2 border-b border-black/[0.05] pb-2.5 sm:grid-cols-2 dark:border-white/[0.07]">
+          {/* Compact 2D metadata row */}
+          <div className="mb-2 grid grid-cols-1 gap-2 border-b border-black/[0.05] pb-2 sm:grid-cols-2 dark:border-white/[0.07]">
             <input
               type="text"
               aria-label="Project title"
@@ -178,7 +208,7 @@ export function BriefComposer({
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
               placeholder="Project title (e.g., Northbound Website)"
-              className="h-8 rounded-xl bg-neutral-50/90 px-3 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-neutral-100/90 dark:bg-white/[0.05] dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:bg-white/[0.08]"
+              className="h-7.5 rounded-xl bg-black/[0.04] px-3 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-black/[0.065] dark:bg-white/[0.05] dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:bg-white/[0.08]"
             />
             <input
               type="text"
@@ -188,20 +218,21 @@ export function BriefComposer({
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
               placeholder="Client / Company (e.g., Maya Lin)"
-              className="h-8 rounded-xl bg-neutral-50/90 px-3 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-neutral-100/90 dark:bg-white/[0.05] dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:bg-white/[0.08]"
+              className="h-7.5 rounded-xl bg-black/[0.04] px-3 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-black/[0.065] dark:bg-white/[0.05] dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:bg-white/[0.08]"
             />
           </div>
 
-          {/* Claude/ChatGPT compact height prompt textarea */}
+          {/* Original flat 2D compact prompt textarea */}
           <textarea
+            data-tutorial-target="composer-input"
             aria-label="Paste client project request"
-            rows={3}
+            rows={2}
             value={text}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             onChange={(e) => setText(e.target.value)}
             placeholder="Paste the client's email, chat message, or rough brief here — e.g. “Build a modern website quickly for our studio with Home, Portfolio, and Contact...”"
-            className="panel-scroll min-h-[78px] max-h-[168px] w-full resize-y bg-transparent px-1 py-0.5 text-[15px] leading-relaxed text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100 dark:placeholder:text-neutral-500"
+            className="no-scrollbar min-h-[54px] max-h-[150px] w-full resize-y bg-transparent px-1 py-0 text-[15px] leading-relaxed text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100 dark:placeholder:text-neutral-500"
           />
 
           {/* Attached Files Strip */}
@@ -241,9 +272,9 @@ export function BriefComposer({
             </div>
           )}
 
-          {/* Uniform 48px (lg) Liquid Glass Control Row — circular Attach & Guided Qs icons */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-black/[0.05] pt-3 dark:border-white/[0.07]">
-            <div className="flex items-center gap-2.5">
+          {/* Compact Liquid Glass Control Row — circular Attach & Guided Qs icons */}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2.5 border-t border-black/[0.05] pt-2.5 dark:border-white/[0.07]">
+            <div className="flex items-center gap-2">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -254,12 +285,12 @@ export function BriefComposer({
               />
 
               <GlassButton
-                size="lg"
+                size="md"
                 type="button"
                 material="tinted"
                 aria-label="Attach brief"
                 title="Attach document, image, or project brief"
-                className="size-12 !px-0 bg-neutral-100/95 text-neutral-800 dark:bg-white/[0.1] dark:text-neutral-100"
+                className="size-10 !px-0 bg-[#f2f3f5] text-neutral-800 dark:bg-[#1e2026] dark:text-neutral-100"
                 onClick={() => fileInputRef.current?.click()}
               >
                 <HugeiconsIcon icon={Attachment01Icon} />
@@ -267,12 +298,12 @@ export function BriefComposer({
 
               <div className="relative">
                 <GlassButton
-                  size="lg"
+                  size="md"
                   type="button"
                   material="tinted"
                   aria-label={guidedDone ? 'Calibrated' : 'Guided Qs (3)'}
                   title="Guided Questions (3)"
-                  className="size-12 !px-0 bg-neutral-100/95 text-neutral-800 dark:bg-white/[0.1] dark:text-neutral-100"
+                  className="size-10 !px-0 bg-[#f2f3f5] text-neutral-800 dark:bg-[#1e2026] dark:text-neutral-100"
                   onClick={() => setGuidedOpen(true)}
                 >
                   <HugeiconsIcon icon={Settings02Icon} />
@@ -286,26 +317,28 @@ export function BriefComposer({
               </div>
             </div>
 
-            <GlassActionButton
-              aria-label="Continue & Split Review"
-              resetKey={actionResetKey}
-              size="lg"
-              material="tinted"
-              className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
-              pendingLabel="Auditing brief"
-              successLabel="Analyzed"
-              onAction={runAnalysis}
-              onActionError={() => setActionResetKey((k) => k + 1)}
-              sweep={{
-                from: 'center',
-                colors: BRIEF_SWEEP_COLORS,
-                change: () => {
-                  if (analyzedRef.current) onAnalyzed(analyzedRef.current)
-                },
-              }}
-            >
-              Continue & Split Review
-            </GlassActionButton>
+            <div data-tutorial-target="composer-submit">
+              <GlassActionButton
+                aria-label="Continue & Split Review"
+                resetKey={actionResetKey}
+                size="md"
+                material="tinted"
+                className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
+                pendingLabel="Auditing brief"
+                successLabel="Analyzed"
+                onAction={runAnalysis}
+                onActionError={() => setActionResetKey((k) => k + 1)}
+                sweep={{
+                  from: 'center',
+                  colors: BRIEF_SWEEP_COLORS,
+                  change: () => {
+                    if (analyzedRef.current) onAnalyzed(analyzedRef.current)
+                  },
+                }}
+              >
+                Continue & Split Review
+              </GlassActionButton>
+            </div>
           </div>
         </div>
 

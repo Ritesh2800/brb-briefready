@@ -47,28 +47,23 @@ export function ProjectTrackersSection({ project, onToggleTodo }: ProjectTracker
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.12, type: 'spring', bounce: 0, duration: 0.42 }}
-          className="br-card-shadow flex flex-col overflow-hidden rounded-[26px] border border-black/[0.07] bg-white p-5 sm:p-6 dark:border-white/10 dark:bg-[#0d0e10]"
+          className="lg3d-stage flex flex-col overflow-hidden rounded-[28px] p-6 sm:p-7"
         >
-          <div className="mb-4 flex items-start justify-between gap-3 border-b border-black/[0.06] pb-3.5 dark:border-white/[0.08]">
-            <div>
-              <p className="font-mono text-[11px] font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500">
-                04A · Scope Covered
-              </p>
-              <h3 className="mt-0.5 flex items-center gap-2 text-lg font-semibold tracking-tight text-neutral-950 dark:text-white">
-                <HugeiconsIcon icon={Layers01Icon} className="size-4 text-emerald-600 dark:text-emerald-400" />
-                Mentioned & Confirmed
-              </h3>
-            </div>
+          <div className="mb-5 flex items-center justify-between gap-3 border-b border-black/[0.06] pb-4 dark:border-white/[0.08]">
+            <h3 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-neutral-950 dark:text-white">
+              <HugeiconsIcon icon={Layers01Icon} className="size-4 text-emerald-600 dark:text-emerald-400" />
+              Mentioned & Confirmed
+            </h3>
             <span className="rounded-full bg-emerald-500/10 px-3 py-1 font-mono text-xs font-semibold tabular-nums text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
               {clarityPct}% clear
             </span>
           </div>
 
-          <div className="flex-1 space-y-4">
+          <div className="flex-1 space-y-5">
             {CATEGORIES.map((category) => {
               const items = factsByCategory.get(category) ?? []
               return (
-                <div key={category} className="space-y-2">
+                <div key={category} className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-[11px] font-semibold text-neutral-500 uppercase dark:text-neutral-400">
                       {category}
@@ -81,14 +76,14 @@ export function ProjectTrackersSection({ project, onToggleTodo }: ProjectTracker
                   </div>
 
                   {items.length > 0 ? (
-                    <ul className="space-y-2">
+                    <ul className="space-y-3">
                       {items.map((fact) => (
                         <li
                           key={fact.id}
-                          className="rounded-2xl border border-emerald-500/20 bg-emerald-50/40 p-3 dark:border-emerald-500/25 dark:bg-emerald-950/25"
+                          className="lg3d-tile-emerald rounded-[20px] p-4 transition-transform duration-150 hover:-translate-y-[1px]"
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-start gap-2">
+                            <div className="flex items-start gap-2.5">
                               <HugeiconsIcon
                                 icon={CheckmarkCircle02Icon}
                                 className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
@@ -101,13 +96,13 @@ export function ProjectTrackersSection({ project, onToggleTodo }: ProjectTracker
                                   {fact.detail}
                                 </p>
                                 {fact.quote && (
-                                  <p className="mt-1 font-mono text-[10px] text-emerald-800 dark:text-emerald-300">
+                                  <p className="mt-1.5 font-mono text-[10px] text-emerald-800 dark:text-emerald-300">
                                     “{fact.quote}”
                                   </p>
                                 )}
                               </div>
                             </div>
-                            <span className="shrink-0 rounded-full bg-white px-2 py-0.5 font-mono text-[10px] text-neutral-500 ring-1 ring-black/[0.06] dark:bg-white/10 dark:text-neutral-300 dark:ring-white/10">
+                            <span className="shrink-0 rounded-full bg-white/90 px-2.5 py-0.5 font-mono text-[10px] text-neutral-600 ring-1 ring-black/[0.06] dark:bg-white/10 dark:text-neutral-200 dark:ring-white/10">
                               {fact.round === 0 ? 'Initial' : `R${fact.round}`}
                             </span>
                           </div>
@@ -115,7 +110,7 @@ export function ProjectTrackersSection({ project, onToggleTodo }: ProjectTracker
                       ))}
                     </ul>
                   ) : (
-                    <div className="rounded-2xl border border-dashed border-black/[0.08] bg-neutral-50/60 px-3.5 py-2.5 text-xs text-neutral-400 dark:border-white/10 dark:bg-white/[0.02] dark:text-neutral-500">
+                    <div className="rounded-2xl border border-black/[0.06] bg-neutral-50/70 px-4 py-3 text-xs text-neutral-400 dark:border-white/[0.07] dark:bg-white/[0.025] dark:text-neutral-500">
                       No confirmed details yet — flagged in To-Do checklist.
                     </div>
                   )}
@@ -130,26 +125,21 @@ export function ProjectTrackersSection({ project, onToggleTodo }: ProjectTracker
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.16, type: 'spring', bounce: 0, duration: 0.42 }}
-          className="br-card-shadow flex flex-col overflow-hidden rounded-[26px] border border-black/[0.07] bg-white p-5 sm:p-6 dark:border-white/10 dark:bg-[#0d0e10]"
+          className="lg3d-stage flex flex-col overflow-hidden rounded-[28px] p-6 sm:p-7"
         >
-          <div className="mb-4 flex items-start justify-between gap-3 border-b border-black/[0.06] pb-3.5 dark:border-white/[0.08]">
-            <div>
-              <p className="font-mono text-[11px] font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500">
-                04B · Open Gaps To-Do
-              </p>
-              <h3 className="mt-0.5 flex items-center gap-2 text-lg font-semibold tracking-tight text-neutral-950 dark:text-white">
-                <HugeiconsIcon icon={Task01Icon} className="size-4 text-amber-600 dark:text-amber-400" />
-                Still Needed to Lock Scope
-              </h3>
-            </div>
+          <div className="mb-5 flex items-center justify-between gap-3 border-b border-black/[0.06] pb-4 dark:border-white/[0.08]">
+            <h3 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-neutral-950 dark:text-white">
+              <HugeiconsIcon icon={Task01Icon} className="size-4 text-amber-600 dark:text-amber-400" />
+              Still Needed to Lock Scope
+            </h3>
             <span className="rounded-full bg-neutral-100 px-3 py-1 font-mono text-xs font-semibold tabular-nums text-neutral-700 dark:bg-white/[0.08] dark:text-neutral-200">
               {openTodoCount} open
             </span>
           </div>
 
-          <div className="flex-1 space-y-2.5">
+          <div className="flex-1 space-y-3">
             {project.todoItems.length === 0 ? (
-              <div className="flex h-40 flex-col items-center justify-center rounded-2xl border border-emerald-500/20 bg-emerald-50/40 p-6 text-center dark:border-emerald-500/25 dark:bg-emerald-950/25">
+              <div className="lg3d-tile-emerald flex h-44 flex-col items-center justify-center rounded-[20px] p-6 text-center">
                 <HugeiconsIcon
                   icon={CheckmarkCircle02Icon}
                   className="size-7 text-emerald-600 dark:text-emerald-400"
@@ -165,12 +155,12 @@ export function ProjectTrackersSection({ project, onToggleTodo }: ProjectTracker
               project.todoItems.map((todo) => (
                 <div
                   key={todo.id}
-                  className={`rounded-2xl border p-3.5 transition-all duration-150 ${
+                  className={`rounded-[20px] p-4 transition-all duration-150 ${
                     todo.done
-                      ? 'border-black/[0.05] bg-neutral-50/70 opacity-65 dark:border-white/[0.06] dark:bg-white/[0.02]'
+                      ? 'border border-black/[0.05] bg-neutral-50/70 opacity-60 dark:border-white/[0.06] dark:bg-white/[0.02]'
                       : todo.severity === 'missing'
-                        ? 'border-rose-500/20 bg-rose-50/35 dark:border-rose-500/25 dark:bg-rose-950/20'
-                        : 'border-amber-400/30 bg-amber-50/35 dark:border-amber-500/25 dark:bg-amber-950/20'
+                        ? 'lg3d-tile-rose hover:-translate-y-[1px]'
+                        : 'lg3d-tile-amber hover:-translate-y-[1px]'
                   }`}
                 >
                   <div

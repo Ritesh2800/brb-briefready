@@ -4,7 +4,6 @@ import {
   File01Icon,
   Image01Icon,
   PencilEdit02Icon,
-  RefreshIcon,
 } from '@hugeicons/core-free-icons'
 import { motion } from 'motion/react'
 import { useState, type DragEvent, type ReactNode } from 'react'
@@ -16,7 +15,6 @@ interface SplitReviewStageProps {
   splitPulseKey: number
   onReanalyzeText: (nextText: string) => void
   onMoveReviewItem: (itemId: string, targetStatus: BriefItemStatus) => void
-  onReplaySplit: () => void
 }
 
 const COLUMNS: {
@@ -135,7 +133,6 @@ export function SplitReviewStage({
   splitPulseKey,
   onReanalyzeText,
   onMoveReviewItem,
-  onReplaySplit,
 }: SplitReviewStageProps) {
   const [activeReviewId, setActiveReviewId] = useState<string | null>(null)
   const [editingOriginal, setEditingOriginal] = useState(false)
@@ -176,30 +173,18 @@ export function SplitReviewStage({
               Round {project.iteration}/2
             </span>
           </div>
-          <p className="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">
-            {project.clientName ? `${project.clientName} · ` : ''}Drag any card between Confirmed, Unclear, or Missing to refine questions
-          </p>
-          <p className="mt-1 font-mono text-[11px] text-neutral-400 dark:text-neutral-500">
-            {project.analysisEngine === 'ai'
-              ? `AI review (${project.analysisMeta.model ?? 'Nemotron'}) · every quote verified against the client's text${
-                  project.analysisMeta.droppedQuotes
-                    ? ` · ${project.analysisMeta.droppedQuotes} unverifiable quote${project.analysisMeta.droppedQuotes > 1 ? 's' : ''} discarded`
-                    : ''
-                }`
-              : project.analysisEngine === 'rules'
-                ? `Rule-based review (AI unavailable${project.analysisMeta.fallbackReason ? `: ${project.analysisMeta.fallbackReason}` : ''})`
-                : ''}
-          </p>
+          {project.analysisEngine && (
+            <p className="mt-1 font-mono text-[11px] text-neutral-400 dark:text-neutral-500">
+              {project.analysisEngine === 'ai'
+                ? `AI review (${project.analysisMeta.model ?? 'Nemotron'}) · every quote verified against the client's text${
+                    project.analysisMeta.droppedQuotes
+                      ? ` · ${project.analysisMeta.droppedQuotes} unverifiable quote${project.analysisMeta.droppedQuotes > 1 ? 's' : ''} discarded`
+                      : ''
+                  }`
+                : `Rule-based review (AI unavailable${project.analysisMeta.fallbackReason ? `: ${project.analysisMeta.fallbackReason}` : ''})`}
+            </p>
+          )}
         </div>
-
-        <button
-          type="button"
-          onClick={onReplaySplit}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-600 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-black/20 hover:text-neutral-950 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:border-white/25 dark:hover:text-white"
-        >
-          <HugeiconsIcon icon={RefreshIcon} className="size-3.5" />
-          Replay reveal
-        </button>
       </div>
 
       {/* SINGLE CLIENT REQUEST BOX ON TOP */}
@@ -208,17 +193,12 @@ export function SplitReviewStage({
         initial={{ opacity: 0, y: 12, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', bounce: 0, duration: 0.38 }}
-        className="br-card-shadow rounded-[26px] border border-black/[0.07] bg-white/95 p-5 backdrop-blur-md sm:p-6 dark:border-white/10 dark:bg-[#0d0e10]/95"
+        className="lg3d-stage rounded-[28px] p-6 sm:p-7"
       >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="font-mono text-[11px] font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500">
-              01 · Client Request
-            </p>
-            <h2 className="mt-0.5 text-base font-semibold tracking-tight text-neutral-950 sm:text-lg dark:text-white">
-              Original Client Message (Quoted)
-            </h2>
-          </div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold tracking-tight text-neutral-950 sm:text-lg dark:text-white">
+            Original Client Message (Quoted)
+          </h2>
 
           <button
             type="button"
@@ -226,14 +206,14 @@ export function SplitReviewStage({
               if (!editingOriginal) setDraftOriginal(project.originalText)
               setEditingOriginal((prev) => !prev)
             }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-black/[0.08] bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-200 dark:hover:bg-white/[0.1]"
+            className="lg3d-tile inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-700 active:scale-[0.97] dark:text-neutral-200"
           >
             <HugeiconsIcon icon={PencilEdit02Icon} className="size-3.5" />
             {editingOriginal ? 'Cancel' : 'Edit wording'}
           </button>
         </div>
 
-        <div className="rounded-2xl border border-black/[0.06] bg-neutral-50/50 p-4 dark:border-white/[0.07] dark:bg-white/[0.02]">
+        <div className="rounded-2xl border border-black/[0.06] bg-black/[0.03] p-4 dark:border-white/[0.08] dark:bg-white/[0.03]">
           {editingOriginal ? (
             <div className="flex flex-col gap-3">
               <textarea
@@ -302,7 +282,7 @@ export function SplitReviewStage({
       </motion.div>
 
       {/* 3 SIDE-BY-SIDE DRAGGABLE REVIEW BOXES (Confirmed | Unclear | Missing) */}
-      <div className="grid grid-cols-1 gap-4 @[760px]:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 @[760px]:grid-cols-3">
         {COLUMNS.map((col, colIdx) => {
           const items = project.reviewItems.filter((r) => r.status === col.status)
           const isOver = dragOverCol === col.status
@@ -323,12 +303,13 @@ export function SplitReviewStage({
               className="flex flex-col"
             >
               <div
-                className={`br-card-shadow flex h-full flex-col overflow-hidden rounded-[24px] border border-black/[0.07] bg-white/95 p-4 backdrop-blur-md transition-[box-shadow,border-color] duration-150 dark:border-white/10 dark:bg-[#0e1013]/95 ${
+                data-tutorial-target={`review-${col.status}`}
+                className={`lg3d-stage flex h-full flex-col overflow-hidden rounded-[26px] p-5 transition-[box-shadow,border-color] duration-150 ${
                   isOver ? col.dropHighlight : ''
                 }`}
               >
                 {/* Column Header */}
-                <div className="mb-3 flex items-start justify-between gap-2 px-0.5">
+                <div className="mb-4 flex items-start justify-between gap-2 px-0.5">
                   <div>
                     <div className="flex items-center gap-2">
                       <span className={`size-2 rounded-full ${col.dotClass}`} />
@@ -348,7 +329,7 @@ export function SplitReviewStage({
                 </div>
 
                 {/* Draggable Cards List */}
-                <div className="panel-scroll min-h-[160px] max-h-[380px] flex-1 space-y-2.5 overflow-y-auto pr-0.5">
+                <div className="no-scrollbar min-h-[160px] max-h-[380px] flex-1 space-y-3 overflow-y-auto px-0.5 py-0.5">
                   {items.length === 0 ? (
                     <div className="flex h-36 items-center justify-center rounded-2xl border border-dashed border-black/[0.09] px-4 text-center text-xs text-neutral-400 dark:border-white/12 dark:text-neutral-500">
                       Drag any card here to reclassify as {col.title.toLowerCase()}
@@ -372,14 +353,14 @@ export function SplitReviewStage({
                           }}
                           onMouseEnter={() => setActiveReviewId(item.id)}
                           onMouseLeave={() => setActiveReviewId(null)}
-                          className={`group relative cursor-grab rounded-2xl border-y border-r border-black/[0.06] border-l-[3.5px] bg-white/95 p-3 shadow-[0_1px_2px_rgba(10,10,12,0.03)] active:cursor-grabbing dark:border-t-white/[0.09] dark:border-r-white/[0.09] dark:border-b-white/[0.09] dark:bg-[#16181e] ${
+                          className={`lg3d-tile-accent group relative cursor-grab rounded-[18px] border-l-[3.5px] p-3.5 hover:-translate-y-[1px] active:cursor-grabbing ${
                             col.borderAccent
                           } ${
                             draggedId === item.id
                               ? 'scale-[0.98] opacity-55'
                               : isActive
                                 ? 'ring-1 ring-black/15 dark:ring-white/25'
-                                : 'hover:border-t-black/15 hover:border-r-black/15 hover:border-b-black/15 dark:hover:border-t-white/20 dark:hover:border-r-white/20 dark:hover:border-b-white/20'
+                                : ''
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
