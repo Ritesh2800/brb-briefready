@@ -98,9 +98,8 @@ export function App() {
   const [projects, setProjects] = useState<BriefProject[]>([])
   const [briefsStatus, setBriefsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [activeId, setActiveId] = useState<string>('')
-  const [sidebarOpen, setSidebarOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
-  )
+  // The brief history starts closed so the composer has the whole page; the navbar opens it.
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [activeRoute, setActiveRoute] = useState<NavRoute>('workspace')
   const [splitPulseKey, setSplitPulseKey] = useState(1)
   const [formPreviewOpen, setFormPreviewOpen] = useState(false)

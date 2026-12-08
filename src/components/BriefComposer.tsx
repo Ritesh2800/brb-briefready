@@ -8,9 +8,11 @@ import {
   SparklesIcon,
 } from '@hugeicons/core-free-icons'
 import { motion } from 'motion/react'
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { flushSync } from 'react-dom'
 
 import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
+import { sweepFrom, sweepPage } from '@/components/liquid-glass/glass-sweep'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { GuidedQuestionsDialog } from '@/components/GuidedQuestionsDialog'
 import { ACCEPTED_FILES, MAX_UPLOAD_BYTES } from '@/lib/briefsApi'
@@ -46,6 +48,8 @@ interface BriefComposerProps {
 }
 
 const BRIEF_SWEEP_COLORS = ['#0f172a', '#2563eb', '#60a5fa', '#e0f2fe']
+/** The warp plays once the analysis is back, so its lean-in can be short: the wait already happened. */
+const BRIEF_SWEEP_GATHER_MS = 450
 
 const EXTRACT_NOTE: Record<BriefAttachment['extractStatus'], string | null> = {
   ok: null,
@@ -72,7 +76,6 @@ export function BriefComposer({
   const [clientName, setClientName] = useState(initialClientName)
   const [text, setText] = useState(initialText)
   const [uploading, setUploading] = useState(0)
-  const analyzedRef = useRef<BriefProject | null>(null)
   const [guided, setGuided] = useState<GuidedAnswers>(initialGuided)
   const [guidedOpen, setGuidedOpen] = useState(false)
   const [guidedDone, setGuidedDone] = useState(false)
@@ -81,6 +84,35 @@ export function BriefComposer({
   const [actionResetKey, setActionResetKey] = useState(0)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const textRef = useRef<HTMLTextAreaElement>(null)
+  const submitRef = useRef<HTMLDivElement>(null)
+
+  // Ready to type: the cursor starts in the message box (end of any saved draft).
+  useEffect(() => {
+    const el = textRef.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [])
+
+  /**
+   * The page warp, played after the analysis has come back (not on press): the page leans in,
+   * the band crosses, and the review lands behind it.
+   */
+  const turnToReview = (project: BriefProject) => {
+    const show = () => flushSync(() => onAnalyzed(project))
+    const button = submitRef.current?.querySelector('button')
+    if (!button) return void show()
+    const started = sweepPage({
+      ...sweepFrom(button, 'center'),
+      colors: BRIEF_SWEEP_COLORS,
+      tune: { gather: BRIEF_SWEEP_GATHER_MS },
+      work: Promise.resolve(),
+      change: show,
+    })
+    // No sweep possible (reduced motion, no WebGL / view transitions): just show the review.
+    if (!started) show()
+  }
 
   const addFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return
@@ -135,14 +167,15 @@ export function BriefComposer({
       toast.info('Files are still uploading', { description: 'Wait a moment, then continue.' })
       throw new Error('Uploads pending')
     }
-    analyzedRef.current = null
     try {
-      analyzedRef.current = await onAnalyze({
+      const project = await onAnalyze({
         title: title.trim(),
         clientName: clientName.trim(),
         rawText: text.trim(),
         guided,
       })
+      // Let the button show its success first, then warp to the review.
+      window.requestAnimationFrame(() => turnToReview(project))
     } catch (error) {
       toast.error('Analysis failed', {
         description: error instanceof Error ? error.message : 'Please try again.',
@@ -242,6 +275,7 @@ export function BriefComposer({
 
           {/* Original flat 2D compact prompt textarea */}
           <textarea
+            ref={textRef}
             data-tutorial-target="composer-input"
             aria-label="Paste client project request"
             rows={2}
@@ -338,7 +372,7 @@ export function BriefComposer({
               </div>
             </div>
 
-            <div data-tutorial-target="composer-submit">
+            <div ref={submitRef} data-tutorial-target="composer-submit">
               <GlassActionButton
                 aria-label="Continue & Split Review"
                 resetKey={actionResetKey}
@@ -349,13 +383,6 @@ export function BriefComposer({
                 successLabel="Analyzed"
                 onAction={runAnalysis}
                 onActionError={() => setActionResetKey((k) => k + 1)}
-                sweep={{
-                  from: 'center',
-                  colors: BRIEF_SWEEP_COLORS,
-                  change: () => {
-                    if (analyzedRef.current) onAnalyzed(analyzedRef.current)
-                  },
-                }}
               >
                 Continue & Split Review
               </GlassActionButton>
