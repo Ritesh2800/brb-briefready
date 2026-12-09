@@ -1,14 +1,14 @@
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Cancel01Icon } from '@hugeicons/core-free-icons'
+import { ArrowUp02Icon, Cancel01Icon } from '@hugeicons/core-free-icons'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { AuthPanel, type AuthMode } from '@/components/AuthPanel'
 import { ClarifiHexagon } from '@/components/ClarifiLogo'
 import { EditableDraftSection } from '@/components/EditableDraftSection'
 import { ProjectTrackersSection } from '@/components/ProjectTrackersSection'
 import { SplitReviewStage } from '@/components/SplitReviewStage'
-import { toDemoProject } from '@/lib/demoApi'
+import { analyzeDemo, DemoApiError, toDemoProject, type DemoAnalysis } from '@/lib/demoApi'
 import { DEMO_SAMPLES, type DemoSample } from '@/lib/demoSamples'
 import { syncReviewItemMove, toggleTodoItem } from '@/lib/reviewMoves'
 import type { BriefItemStatus, BriefProject } from '@/types/brief'
@@ -24,9 +24,11 @@ type Turn =
   | { id: number; role: 'client'; text: string }
   /** An unsaved brief holding the sample's answer, rendered with the workspace components. */
   | { id: number; role: 'clarifi'; project: BriefProject }
+  | { id: number; role: 'error'; message: string; retryText: string; rateLimited: boolean }
 
-/** A sample's answer still "thinks" for a moment, so it reads like a reply rather than a page swap. */
-const ANSWER_DELAY_MS = 1100
+const MAX_MESSAGE_CHARS = 4000
+/** A sample has a hand-written answer, so don't wait through the server's retry for it. */
+const SAMPLE_TIMEOUT_MS = 55_000
 const NUDGE_KEY = 'clarifi_demo_nudge_v1'
 const NUDGE_DELAY_MS = 2200
 
@@ -47,19 +49,21 @@ function markNudgeSeen() {
 }
 
 /**
- * Landing page: a ChatGPT-style chat driven by three sample client messages. Tapping one posts it
- * and the answer is the same review the workspace shows (board, draft, trackers), working locally.
- * Pasting your own messages needs an account.
+ * Landing page: a ChatGPT-style chat. Anyone can paste a client message (or tap one of three
+ * samples) and it runs through the same OpenRouter analysis as the workspace, unsaved. The answer
+ * is the workspace's own review (board, draft, trackers), editable locally. If the model call
+ * fails, a sample falls back to its hand-written answer.
  */
 export function DemoChat({ onSignedIn, authRequest }: DemoChatProps) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [usedIds, setUsedIds] = useState<string[]>([])
   const [thinking, setThinking] = useState(false)
+  const [draft, setDraft] = useState('')
   const [authMode, setAuthMode] = useState<AuthMode | null>(null)
   const [nudgeOpen, setNudgeOpen] = useState(false)
 
   const lastClientRef = useRef<HTMLDivElement>(null)
-  const answerTimer = useRef<number | null>(null)
+  const mounted = useRef(true)
   const nudgeTimer = useRef<number | null>(null)
   const nextId = useRef(1)
 
@@ -76,13 +80,13 @@ export function DemoChat({ onSignedIn, authRequest }: DemoChatProps) {
   const empty = turns.length === 0 && !thinking
   const remaining = DEMO_SAMPLES.filter((s) => !usedIds.includes(s.id))
 
-  useEffect(
-    () => () => {
-      if (answerTimer.current) window.clearTimeout(answerTimer.current)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
       if (nudgeTimer.current) window.clearTimeout(nudgeTimer.current)
-    },
-    [],
-  )
+    }
+  }, [])
 
   // Like a chat app: bring the latest client message to the top, so its answer reads from the start.
   const lastClientId = [...turns].reverse().find((t) => t.role === 'client')?.id
@@ -104,26 +108,69 @@ export function DemoChat({ onSignedIn, authRequest }: DemoChatProps) {
     }, NUDGE_DELAY_MS)
   }
 
-  /** Posts a sample as the client's message, then its fixed answer. */
-  const pick = (sample: DemoSample) => {
-    if (thinking || usedIds.includes(sample.id)) return
-    setUsedIds((prev) => [...prev, sample.id])
-    setTurns((prev) => [...prev, { id: nextId.current++, role: 'client', text: sample.text }])
+  /** Posts the client's message, runs the real analysis on it, then shows the answer. */
+  const send = async (rawText: string, sample?: DemoSample) => {
+    const text = rawText.trim()
+    if (thinking || !text) return
+    if (sample) setUsedIds((prev) => (prev.includes(sample.id) ? prev : [...prev, sample.id]))
+    else setDraft('')
+    setTurns((prev) => [...prev, { id: nextId.current++, role: 'client', text }])
     setThinking(true)
-    answerTimer.current = window.setTimeout(() => {
-      answerTimer.current = null
-      const id = nextId.current++
+
+    let analysis: DemoAnalysis | null = null
+    let failure: DemoApiError | null = null
+    try {
+      analysis = await analyzeDemo(text, sample ? { timeoutMs: SAMPLE_TIMEOUT_MS } : {})
+      // The rules fallback is weaker than a sample's hand-written answer.
+      if (sample && analysis.analysisEngine !== 'ai') analysis = sample.analysis
+    } catch (error) {
+      if (sample) analysis = sample.analysis
+      else failure = error instanceof DemoApiError ? error : new DemoApiError('Something went wrong.', 0)
+    }
+    if (!mounted.current) return
+
+    const id = nextId.current++
+    if (analysis) {
       const project = toDemoProject({
-        id: `demo-${sample.id}`,
-        title: sample.title,
-        originalText: sample.text,
-        analysis: sample.analysis,
+        id: `demo-${id}`,
+        title: sample?.title ?? 'Your client message',
+        originalText: text,
+        analysis,
       })
       setTurns((prev) => [...prev, { id, role: 'clarifi', project }])
-      setThinking(false)
       scheduleNudge()
-    }, ANSWER_DELAY_MS)
+    } else {
+      setTurns((prev) => [
+        ...prev,
+        {
+          id,
+          role: 'error',
+          message: failure?.message ?? 'Could not review this message. Please try again.',
+          retryText: text,
+          rateLimited: failure?.status === 429,
+        },
+      ])
+    }
+    setThinking(false)
   }
+
+  const pick = (sample: DemoSample) => {
+    if (usedIds.includes(sample.id)) return
+    void send(sample.text, sample)
+  }
+
+  /** Puts a failed message back in the composer, dropping the failed exchange. */
+  const retry = (turnId: number, text: string) => {
+    setTurns((prev) => {
+      const at = prev.findIndex((t) => t.id === turnId)
+      return at > 0 ? prev.slice(0, at - 1) : prev.filter((t) => t.id !== turnId)
+    })
+    setDraft(text)
+  }
+
+  const composer = (
+    <Composer value={draft} onChange={setDraft} onSend={() => void send(draft)} busy={thinking} autoFocus={empty} />
+  )
 
   /** Local edits to one answer (card moves, ticked to-dos, draft edits). Nothing is saved. */
   const patchAnswer = (turnId: number, patch: Partial<BriefProject>) => {
@@ -140,7 +187,7 @@ export function DemoChat({ onSignedIn, authRequest }: DemoChatProps) {
         }`}
       >
         {empty ? (
-          <EmptyState onPick={pick} />
+          <EmptyState onPick={pick} disabled={thinking} composer={composer} />
         ) : (
           <div className="flex flex-col gap-10">
             {turns.map((turn) =>
@@ -148,6 +195,13 @@ export function DemoChat({ onSignedIn, authRequest }: DemoChatProps) {
                 <div key={turn.id} ref={turn.id === lastClientId ? lastClientRef : undefined} className="scroll-mt-24">
                   <ClientMessage text={turn.text} />
                 </div>
+              ) : turn.role === 'error' ? (
+                <ErrorMessage
+                  key={turn.id}
+                  message={turn.message}
+                  onRetry={() => retry(turn.id, turn.retryText)}
+                  onSignUp={turn.rateLimited ? () => openAuth('signup') : undefined}
+                />
               ) : (
                 <ClarifiAnswer
                   key={turn.id}
@@ -172,39 +226,26 @@ export function DemoChat({ onSignedIn, authRequest }: DemoChatProps) {
         className="pointer-events-none fixed inset-x-0 top-0 z-10 h-20 bg-gradient-to-b from-[var(--br-bg)] via-[var(--br-bg)]/90 to-transparent"
       />
 
-      {/* Bottom bar: the samples not tried yet (no typing in the demo) */}
+      {/* Bottom bar: the samples not tried yet, then the composer */}
       {!empty && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[var(--br-bg)] via-[var(--br-bg)]/95 to-transparent pt-10">
-          <div className="pointer-events-auto mx-auto w-full max-w-[760px] px-4 pb-4">
-            {remaining.length > 0 ? (
-              <div className="flex flex-col items-center gap-2">
-                <p className="text-[11px] font-medium text-neutral-500">Try another client message</p>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {remaining.map((sample) => (
-                    <button
-                      key={sample.id}
-                      type="button"
-                      disabled={thinking}
-                      onClick={() => pick(sample)}
-                      className="cursor-pointer rounded-full border border-neutral-200 bg-white px-4 py-2 text-[13px] font-medium text-neutral-800 shadow-[0_6px_20px_-12px_rgba(15,23,42,0.25)] transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {sample.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-center gap-3 rounded-[22px] border border-neutral-200 bg-white px-5 py-3 shadow-[0_8px_30px_-12px_rgba(15,23,42,0.18)]">
-                <p className="text-sm text-neutral-700">That&apos;s all three samples. Sign up to review your own client messages.</p>
-                <button
-                  type="button"
-                  onClick={() => openAuth('signup')}
-                  className="cursor-pointer rounded-full bg-neutral-950 px-4 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
-                >
-                  Sign up free
-                </button>
+          <div className="pointer-events-auto mx-auto flex w-full max-w-[760px] flex-col gap-2.5 px-4 pb-4">
+            {remaining.length > 0 && (
+              <div className="flex flex-wrap justify-center gap-2">
+                {remaining.map((sample) => (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    disabled={thinking}
+                    onClick={() => pick(sample)}
+                    className="cursor-pointer rounded-full border border-neutral-200 bg-white px-3.5 py-1.5 text-[12px] font-medium text-neutral-800 shadow-[0_6px_20px_-12px_rgba(15,23,42,0.25)] transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {sample.label}
+                  </button>
+                ))}
               </div>
             )}
+            {composer}
           </div>
         </div>
       )}
@@ -226,7 +267,15 @@ export function DemoChat({ onSignedIn, authRequest }: DemoChatProps) {
 // Pieces
 // ---------------------------------------------------------------------------
 
-function EmptyState({ onPick }: { onPick: (sample: DemoSample) => void }) {
+function EmptyState({
+  onPick,
+  disabled,
+  composer,
+}: {
+  onPick: (sample: DemoSample) => void
+  disabled: boolean
+  composer: ReactNode
+}) {
   return (
     <div className="flex flex-col items-center text-center">
       <ClarifiHexagon size={44} />
@@ -234,23 +283,25 @@ function EmptyState({ onPick }: { onPick: (sample: DemoSample) => void }) {
         See what your client didn&apos;t say.
       </h1>
       <p className="mt-2 max-w-[480px] text-sm leading-relaxed text-pretty text-neutral-500">
-        Pick a vague client message. Clarifi shows what is confirmed, what is unclear or missing, and writes the
-        follow-up questions for you.
+        Paste a vague client message, or pick a sample. Clarifi shows what is confirmed, what is unclear or
+        missing, and writes the follow-up questions for you.
       </p>
-      <div className="mt-8 grid w-full gap-2.5 sm:grid-cols-3">
+      <div className="mt-8 w-full text-left">{composer}</div>
+      <div className="mt-3 grid w-full gap-2.5 sm:grid-cols-3">
         {DEMO_SAMPLES.map((sample) => (
           <button
             key={sample.id}
             type="button"
+            disabled={disabled}
             onClick={() => onPick(sample)}
-            className="flex cursor-pointer flex-col justify-start rounded-2xl border border-neutral-200 bg-white/60 px-4 py-3 text-left transition-colors hover:border-neutral-300 hover:bg-white"
+            className="flex cursor-pointer flex-col disabled:cursor-not-allowed disabled:opacity-50 justify-start rounded-2xl border border-neutral-200 bg-white/60 px-4 py-3 text-left transition-colors hover:border-neutral-300 hover:bg-white"
           >
             <span className="text-[13px] font-medium text-neutral-900">{sample.label}</span>
             <span className="mt-1 line-clamp-3 text-xs leading-relaxed text-neutral-500">“{sample.text}”</span>
           </button>
         ))}
       </div>
-      <p className="mt-6 text-[11px] text-neutral-400">Free demo, nothing is saved.</p>
+      <p className="mt-6 text-[11px] text-neutral-400">Free demo, no account needed. Nothing is saved.</p>
     </div>
   )
 }
@@ -287,8 +338,94 @@ function Thinking() {
           />
         ))}
       </div>
-      <span className="text-xs text-neutral-500">Reviewing the brief…</span>
+      <span className="text-xs text-neutral-500">Reviewing the brief… this can take up to a minute.</span>
     </div>
+  )
+}
+
+function Composer({
+  value,
+  onChange,
+  onSend,
+  busy,
+  autoFocus,
+}: {
+  value: string
+  onChange: (value: string) => void
+  onSend: () => void
+  busy: boolean
+  autoFocus?: boolean
+}) {
+  const canSend = !busy && value.trim().length > 0
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      if (canSend) onSend()
+    }
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (canSend) onSend()
+      }}
+      className="flex items-end gap-2 rounded-[24px] border border-neutral-200 bg-white py-2 pr-2 pl-4 shadow-[0_8px_30px_-12px_rgba(15,23,42,0.18)] focus-within:border-neutral-300"
+    >
+      <textarea
+        aria-label="Paste a client message"
+        rows={1}
+        value={value}
+        maxLength={MAX_MESSAGE_CHARS}
+        autoFocus={autoFocus}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
+        placeholder="Paste a client's email or message…"
+        className="no-scrollbar field-sizing-content max-h-[180px] min-h-[24px] flex-1 resize-none self-center bg-transparent py-1.5 text-[15px] leading-relaxed text-neutral-900 outline-none placeholder:text-neutral-400"
+      />
+      <button
+        type="submit"
+        disabled={!canSend}
+        aria-label="Review message"
+        className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-neutral-950 text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-200 disabled:text-neutral-400"
+      >
+        <HugeiconsIcon icon={ArrowUp02Icon} className="size-4" />
+      </button>
+    </form>
+  )
+}
+
+function ErrorMessage({
+  message,
+  onRetry,
+  onSignUp,
+}: {
+  message: string
+  onRetry: () => void
+  onSignUp?: () => void
+}) {
+  return (
+    <motion.div
+      role="alert"
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
+      className="flex items-start gap-3"
+    >
+      <ClarifiHexagon size={26} />
+      <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-900">
+        <p>{message}</p>
+        <div className="mt-2 flex items-center gap-3 text-xs font-medium">
+          <button type="button" onClick={onRetry} className="cursor-pointer underline underline-offset-2">
+            Edit and try again
+          </button>
+          {onSignUp && (
+            <button type="button" onClick={onSignUp} className="cursor-pointer underline underline-offset-2">
+              Sign up free
+            </button>
+          )}
+        </div>
+      </div>
+    </motion.div>
   )
 }
 
@@ -366,7 +503,7 @@ function PersonalizeNudge({ onSignUp, onDismiss }: { onSignUp: () => void; onDis
         <div>
           <p className="text-sm font-semibold">Try it on your own clients?</p>
           <p className="mt-0.5 text-xs leading-relaxed text-neutral-500">
-            Sign up to paste real client messages, get questions in your own tone, and save every brief.
+            Sign up to get questions tailored to your services and tone, attach files, and save every brief.
           </p>
           <div className="mt-3 flex items-center gap-2">
             <button

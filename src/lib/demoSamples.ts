@@ -1,6 +1,6 @@
-// Three deliberately vague client messages for the landing-page demo, with fixed answers.
-// The demo has no typing: tapping a sample posts it and shows its answer, with no model call,
-// so the demo is instant and always looks right.
+// Three deliberately vague client messages for the landing-page demo, with hand-written answers.
+// Tapping a sample runs it through the real model like a typed message; these answers are the
+// fallback when the model call fails or only the rules engine answers.
 //
 // Each answer is written as a short spec and expanded by buildAnalysis() into exactly the shape
 // the analysis pipeline returns (linked review cards, highlights, to-dos, questions), so the

@@ -1,8 +1,50 @@
-// Shared types and helpers for the landing-page demo chat. The demo answers come from fixed
-// samples (src/lib/demoSamples.ts); this turns one into an unsaved brief the workspace
-// components can render.
+// Shared types and helpers for the landing-page demo chat. Answers come from the public
+// /api/demo/analyze route (the same OpenRouter pipeline as a signed-in brief, unsaved);
+// the fixed samples in src/lib/demoSamples.ts are the fallback when that call fails.
 
 import { DEFAULT_GUIDED_ANSWERS, type BriefProject } from '@/types/brief'
+
+export class DemoApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+    this.name = 'DemoApiError'
+  }
+}
+
+/**
+ * Runs the real analysis on a client message without an account. Nothing is saved.
+ * `timeoutMs` gives up early (status 408), for callers that have a fallback answer.
+ */
+export async function analyzeDemo(text: string, options: { timeoutMs?: number } = {}): Promise<DemoAnalysis> {
+  let res: Response
+  try {
+    res = await fetch('/api/demo/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+      cache: 'no-store',
+      ...(options.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : {}),
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new DemoApiError('The review took too long. Please try again.', 408)
+    }
+    throw new DemoApiError('Network error. Check your connection and try again.', 0)
+  }
+  let data: { analysis?: DemoAnalysis; message?: string } = {}
+  try {
+    data = await res.json()
+  } catch {
+    // non-JSON error page
+  }
+  if (!res.ok || !data.analysis) {
+    throw new DemoApiError(data.message || `Request failed (${res.status})`, res.status)
+  }
+  return data.analysis
+}
 
 /** The analysis part of a brief: everything the review board, draft and trackers read. */
 export type DemoAnalysis = Pick<
