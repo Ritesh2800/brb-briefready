@@ -4,34 +4,34 @@ import {
   ArrowRight02Icon,
   CheckmarkCircle02Icon,
   Moon02Icon,
+  SparklesIcon,
   Sun03Icon,
 } from '@hugeicons/core-free-icons'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 
 import { ClarifiBrand, ClarifiHexagon } from '@/components/ClarifiLogo'
 import { CursorGridBackdrop } from '@/components/CursorGridBackdrop'
 import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { answerText } from '@/lib/questionnaire'
+import { generateInteractiveQuestions } from '@/lib/briefEngine'
 import { sweepToggleTheme, type ThemeMode } from '@/lib/themeSweep'
-import type { FormSubmissionAnswer, InteractiveQuestion, TrackerCategory } from '@/types/brief'
-
-/** The public form as /api/forms/:token returns it. */
-export interface ClientQuestionnaireForm {
-  title: string
-  clientName: string
-  freelancerName: string
-  studioName: string
-  questions: InteractiveQuestion[]
-}
+import type {
+  BriefProject,
+  ClientFormSubmission,
+  ClientQuestionAnswer,
+  FreelancerProfile,
+  InteractiveQuestion,
+} from '@/types/brief'
 
 interface ClientLinkPageProps {
-  form: ClientQuestionnaireForm
+  project: BriefProject | null
+  profile: FreelancerProfile
   theme: ThemeMode
+  inAppPreview?: boolean
   onChangeTheme: (next: ThemeMode) => void
-  /** Sends the answers; rejects with a user-facing message on failure. */
-  onSubmit: (payload: { name: string; answers: FormSubmissionAnswer[] }) => Promise<void>
+  onSubmitSubmission: (projectId: string, submission: ClientFormSubmission) => void
+  onExitToWorkspace?: () => void
 }
 
 interface DraftAnswerState {
@@ -39,53 +39,113 @@ interface DraftAnswerState {
   textValue: string
 }
 
-interface SentAnswer {
-  questionId: string
-  prompt: string
-  category: TrackerCategory
-  choices: string[]
-  note: string
-}
-
-const EMPTY_ANSWER: DraftAnswerState = { selectedOptionIds: [], textValue: '' }
-
-/** One-question-at-a-time client questionnaire opened from the freelancer's /f/<token> link. */
-export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientLinkPageProps) {
-  const { questions } = form
-  const from = form.studioName || form.freelancerName || 'Your freelancer'
+export function ClientLinkPage({
+  project,
+  profile,
+  theme,
+  inAppPreview = false,
+  onChangeTheme,
+  onSubmitSubmission,
+  onExitToWorkspace,
+}: ClientLinkPageProps) {
+  const questions: InteractiveQuestion[] = useMemo(() => {
+    if (!project) return []
+    if (project.interactiveQuestions && project.interactiveQuestions.length > 0) {
+      return project.interactiveQuestions
+    }
+    return generateInteractiveQuestions({
+      questions: project.questions,
+      rawText: project.originalText,
+      guided: project.guidedAnswers,
+      profile,
+    })
+  }, [project, profile])
 
   const [step, setStep] = useState(0)
   const [direction, setDirection] = useState<1 | -1>(1)
-  const [answersById, setAnswersById] = useState<Record<string, DraftAnswerState>>({})
-  const [name, setName] = useState('')
-  const [sent, setSent] = useState<SentAnswer[] | null>(null)
+  const [answersById, setAnswersById] = useState<Record<string, DraftAnswerState>>(() => {
+    const initial: Record<string, DraftAnswerState> = {}
+    project?.clientSubmission?.answers.forEach((ans) => {
+      initial[ans.questionId] = {
+        selectedOptionIds: ans.selectedOptionIds ?? [],
+        textValue: ans.textValue ?? '',
+      }
+    })
+    return initial
+  })
+  const [submitted, setSubmitted] = useState<ClientFormSubmission | null>(
+    () => project?.clientSubmission ?? null,
+  )
   const [actionResetKey, setActionResetKey] = useState(0)
 
+  if (!project) {
+    return (
+      <div className="relative flex min-h-dvh flex-col items-center justify-center bg-[var(--br-bg)] px-4 text-[var(--br-fg)]">
+        <CursorGridBackdrop />
+        <div className="lg3d-stage relative z-10 flex w-full max-w-md flex-col items-center rounded-[28px] p-8 text-center">
+          <ClarifiHexagon size={46} />
+          <h1 className="mt-4 text-xl font-semibold tracking-tight">Questionnaire link not found</h1>
+          <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">
+            This client link stores responses locally in your browser. Open the link from the same browser where the Clarifi brief was created.
+          </p>
+          {onExitToWorkspace && (
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="mt-6 bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
+              icon={<HugeiconsIcon icon={ArrowLeft02Icon} />}
+              iconPosition="start"
+              onClick={onExitToWorkspace}
+            >
+              Return to Clarifi Workspace
+            </GlassButton>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   const currentQuestion = questions[step]
-  const currentState: DraftAnswerState = (currentQuestion && answersById[currentQuestion.id]) ?? EMPTY_ANSWER
-  const isLastStep = step === questions.length - 1
+  const currentState: DraftAnswerState = (currentQuestion && answersById[currentQuestion.id]) ?? {
+    selectedOptionIds: [],
+    textValue: '',
+  }
 
   const toggleOption = (q: InteractiveQuestion, optionId: string) => {
     setAnswersById((prev) => {
-      const existing = prev[q.id] ?? EMPTY_ANSWER
+      const existing = prev[q.id] ?? { selectedOptionIds: [], textValue: '' }
       const already = existing.selectedOptionIds.includes(optionId)
-      const nextIds = q.allowMultiple
-        ? already
+      let nextIds: string[]
+      if (q.allowMultiple) {
+        nextIds = already
           ? existing.selectedOptionIds.filter((id) => id !== optionId)
           : [...existing.selectedOptionIds, optionId]
-        : already
-          ? []
-          : [optionId]
-      return { ...prev, [q.id]: { ...existing, selectedOptionIds: nextIds } }
+      } else {
+        nextIds = already ? [] : [optionId]
+      }
+      return {
+        ...prev,
+        [q.id]: { ...existing, selectedOptionIds: nextIds },
+      }
     })
   }
 
   const updateText = (qId: string, nextValue: string) => {
-    setAnswersById((prev) => ({ ...prev, [qId]: { ...(prev[qId] ?? EMPTY_ANSWER), textValue: nextValue } }))
+    setAnswersById((prev) => {
+      const existing = prev[qId] ?? { selectedOptionIds: [], textValue: '' }
+      return {
+        ...prev,
+        [qId]: { ...existing, textValue: nextValue },
+      }
+    })
   }
 
-  const hasResponse = (q: InteractiveQuestion, state: DraftAnswerState) =>
-    state.textValue.trim().length > 0 || (q.kind === 'mcq' && state.selectedOptionIds.length > 0)
+  const hasCurrentResponse = (q: InteractiveQuestion, state: DraftAnswerState) => {
+    if (q.kind === 'mcq') {
+      return state.selectedOptionIds.length > 0 || state.textValue.trim().length > 0
+    }
+    return state.textValue.trim().length > 0
+  }
 
   const goToStep = (nextStep: number) => {
     if (nextStep < 0 || nextStep >= questions.length) return
@@ -95,10 +155,10 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
 
   const handleNext = () => {
     if (!currentQuestion) return
-    if (currentQuestion.required && !hasResponse(currentQuestion, currentState)) {
+    if (currentQuestion.required && !hasCurrentResponse(currentQuestion, currentState)) {
       toast.error(
         currentQuestion.kind === 'mcq'
-          ? 'Please select an option or add your details to continue'
+          ? 'Please select an option or enter your details to continue'
           : 'Please enter a short answer to continue',
       )
       return
@@ -108,53 +168,56 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
 
   const handleSubmit = async () => {
     if (!currentQuestion) return
-    if (currentQuestion.required && !hasResponse(currentQuestion, currentState)) {
+    if (currentQuestion.required && !hasCurrentResponse(currentQuestion, currentState)) {
       toast.error(
         currentQuestion.kind === 'mcq'
-          ? 'Please pick an option or add a note before sending'
-          : 'Please share a quick reply before sending',
+          ? 'Please pick an option or add a note before submitting'
+          : 'Please share a quick reply before submitting',
       )
       throw new Error('Required answer missing')
     }
-    // Required questions the client skipped by going back and forth.
-    const missingIdx = questions.findIndex((q) => q.required && !hasResponse(q, answersById[q.id] ?? EMPTY_ANSWER))
-    if (missingIdx !== -1) {
-      toast.error(`Question ${missingIdx + 1} still needs an answer`)
-      goToStep(missingIdx)
-      throw new Error('Required answer missing')
-    }
 
-    const summary: SentAnswer[] = questions.flatMap((q) => {
-      const st = answersById[q.id] ?? EMPTY_ANSWER
-      const choices = (q.options ?? []).filter((opt) => st.selectedOptionIds.includes(opt.id)).map((opt) => opt.label)
-      const note = st.textValue.trim()
-      if (!choices.length && !note) return []
-      return [{ questionId: q.id, prompt: q.prompt, category: q.category, choices, note }]
+    const compiledAnswers: ClientQuestionAnswer[] = questions.flatMap((q): ClientQuestionAnswer[] => {
+      const st = answersById[q.id] ?? { selectedOptionIds: [], textValue: '' }
+      const labels = q.options
+        ?.filter((opt) => st.selectedOptionIds.includes(opt.id))
+        .map((opt) => opt.label)
+      const trimmedText = st.textValue.trim()
+      if ((!labels || labels.length === 0) && !trimmedText) return []
+      return [
+        {
+          questionId: q.id,
+          prompt: q.prompt,
+          kind: q.kind,
+          category: q.category,
+          selectedOptionIds: st.selectedOptionIds.length > 0 ? st.selectedOptionIds : undefined,
+          selectedLabels: labels && labels.length > 0 ? labels : undefined,
+          textValue: trimmedText || undefined,
+        },
+      ]
     })
-    if (summary.length === 0) {
-      toast.error('Answer at least one question before sending')
+
+    if (compiledAnswers.length === 0) {
+      toast.error('Answer at least one question before submitting')
       throw new Error('No answers filled')
     }
 
-    const byId = new Map(questions.map((q) => [q.id, q]))
-    try {
-      await onSubmit({
-        name: name.trim(),
-        answers: summary.map((a) => ({
-          questionId: a.questionId,
-          question: a.prompt,
-          answer: answerText(a.choices, a.note),
-          kind: byId.get(a.questionId)?.kind,
-          ...(a.choices.length ? { choices: a.choices } : {}),
-        })),
-      })
-    } catch (error) {
-      toast.error('Your answers were not sent', {
-        description: error instanceof Error ? error.message : 'Please try again.',
-      })
-      throw error
+    await new Promise((r) => setTimeout(r, 420))
+
+    const submission: ClientFormSubmission = {
+      id: `sub-${Date.now()}`,
+      submittedAt: new Date().toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      }),
+      submittedByName: project.clientName,
+      answers: compiledAnswers,
     }
-    setSent(summary)
+
+    onSubmitSubmission(project.id, submission)
+    setSubmitted(submission)
   }
 
   const progressPct = questions.length > 0 ? ((step + 1) / questions.length) * 100 : 100
@@ -163,27 +226,49 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
     <div className="relative min-h-dvh overflow-x-clip bg-[var(--br-bg)] text-[var(--br-fg)]">
       <CursorGridBackdrop />
 
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-3 sm:px-8 sm:pt-4">
-        <div aria-hidden />
-
-        <div className="pointer-events-auto flex justify-center">
-          <ClarifiBrand scrolled={false} expressionKey={step} onClick={() => goToStep(0)} />
+      {/* Clean Minimal Liquid Glass Header */}
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between px-4 pt-3 sm:px-8 sm:pt-4">
+        <div className="pointer-events-auto flex items-center gap-3">
+          {inAppPreview && onExitToWorkspace ? (
+            <GlassButton
+              size="sm"
+              material="clear"
+              icon={<HugeiconsIcon icon={ArrowLeft02Icon} />}
+              iconPosition="start"
+              onClick={onExitToWorkspace}
+            >
+              Back to Workspace
+            </GlassButton>
+          ) : (
+            <ClarifiBrand scrolled={false} expressionKey={step} onClick={() => setStep(0)} />
+          )}
         </div>
 
-        <div className="pointer-events-auto flex min-w-0 items-center justify-end gap-2">
+        <div className="pointer-events-auto flex items-center gap-2">
           <div className="hidden items-center gap-2 rounded-full border border-black/[0.07] bg-white/80 px-3.5 py-1.5 text-xs font-medium text-neutral-600 backdrop-blur-md sm:inline-flex dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-300">
             <span className="size-1.5 rounded-full bg-emerald-500" />
-            <span className="max-w-[200px] truncate">{form.title}</span>
+            <span className="max-w-[200px] truncate">{project.title}</span>
           </div>
 
-          <ThemeToggle theme={theme} onChangeTheme={onChangeTheme} />
+          <GlassButton
+            size="sm"
+            material="clear"
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="w-9 !px-0"
+            onClick={(e) => {
+              const next: ThemeMode = theme === 'dark' ? 'light' : 'dark'
+              sweepToggleTheme(next, e.currentTarget, onChangeTheme)
+            }}
+          >
+            <HugeiconsIcon icon={theme === 'dark' ? Sun03Icon : Moon02Icon} className="size-4" />
+          </GlassButton>
         </div>
       </header>
 
       <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-2xl flex-col items-center justify-center px-4 pt-24 pb-16 sm:px-6">
-        {sent ? (
+        {submitted ? (
           <motion.section
-            aria-label="Answers sent"
+            aria-label="Client questionnaire submitted"
             initial={{ opacity: 0, y: 14, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ type: 'spring', duration: 0.52, bounce: 0.14 }}
@@ -193,27 +278,31 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
               <ClarifiHexagon size={48} bounceUp expressionKey={1} />
               <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                 <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3.5" />
-                Answers sent
+                Responses saved · {submitted.submittedAt}
               </span>
               <h1 className="mt-3 text-2xl font-semibold tracking-[-0.025em] text-neutral-950 sm:text-3xl dark:text-white">
-                Thanks! Your answers are on their way.
+                Thanks! Your answers are ready.
               </h1>
               <p className="mt-2 max-w-md text-sm text-neutral-500 dark:text-neutral-400">
-                {from} will review your {sent.length} answer{sent.length === 1 ? '' : 's'} for{' '}
-                <span className="font-medium text-neutral-800 dark:text-neutral-200">{form.title}</span> and get back to
-                you. Need to change something? Just reply to them directly.
+                {profile.studioName || profile.name || 'Your freelancer'} can now inspect your {submitted.answers.length} response
+                {submitted.answers.length === 1 ? '' : 's'} for <span className="font-medium text-neutral-800 dark:text-neutral-200">{project.title}</span>.
               </p>
             </div>
 
             <div className="no-scrollbar mt-6 max-h-[42vh] space-y-3 overflow-y-auto px-0.5 py-0.5">
-              {sent.map((ans, idx) => (
-                <div key={ans.questionId} className="lg3d-tile rounded-[20px] p-4">
+              {submitted.answers.map((ans, idx) => (
+                <div
+                  key={ans.questionId}
+                  className="lg3d-tile rounded-[20px] p-4"
+                >
                   <p className="font-mono text-[10px] font-medium text-neutral-400 uppercase dark:text-neutral-500">
                     Q{idx + 1} · {ans.category}
                   </p>
-                  <p className="mt-1 text-xs font-medium text-neutral-800 dark:text-neutral-200">{ans.prompt}</p>
+                  <p className="mt-1 text-xs font-medium text-neutral-800 dark:text-neutral-200">
+                    {ans.prompt}
+                  </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {ans.choices.map((lbl) => (
+                    {ans.selectedLabels?.map((lbl) => (
                       <span
                         key={lbl}
                         className="rounded-full bg-neutral-950 px-2.5 py-0.5 text-[11px] font-medium text-white dark:bg-white dark:text-neutral-950"
@@ -221,29 +310,59 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                         {lbl}
                       </span>
                     ))}
-                    {ans.note && (
-                      <p className="w-full text-xs whitespace-pre-wrap text-neutral-600 dark:text-neutral-300">
-                        “{ans.note}”
+                    {ans.textValue && (
+                      <p className="w-full text-xs text-neutral-600 dark:text-neutral-300">
+                        “{ans.textValue}”
                       </p>
                     )}
                   </div>
                 </div>
               ))}
             </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4 dark:border-white/[0.08]">
+              <GlassButton
+                size="md"
+                onClick={() => {
+                  setSubmitted(null)
+                  setStep(0)
+                }}
+              >
+                Edit Responses
+              </GlassButton>
+
+              {onExitToWorkspace && (
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
+                  icon={<HugeiconsIcon icon={ArrowLeft02Icon} />}
+                  iconPosition="start"
+                  onClick={onExitToWorkspace}
+                >
+                  Return to Workspace & View
+                </GlassButton>
+              )}
+            </div>
           </motion.section>
         ) : !currentQuestion ? (
-          <NoticeCard title="All scope details are already confirmed.">
-            There are no open questions right now. {from} will be in touch.
-          </NoticeCard>
+          <div className="lg3d-stage w-full rounded-[28px] p-8 text-center">
+            <h1 className="text-lg font-semibold">All scope details are already confirmed.</h1>
+            {onExitToWorkspace && (
+              <GlassButton size="md" className="mt-4" onClick={onExitToWorkspace}>
+                Back to Workspace
+              </GlassButton>
+            )}
+          </div>
         ) : (
           <div className="w-full space-y-5">
-            {/* Project context & progress */}
+            {/* Project Context Header & Progress Bar */}
             <div className="px-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
+                <div className="flex items-center gap-2">
                   <ClarifiHexagon size={26} expressionKey={step} />
-                  <span className="truncate font-mono text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                    {form.title} · From {from}
+                  <span className="font-mono text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                    {project.title} · For {project.clientName}
                   </span>
                 </div>
                 <span className="font-mono text-[11px] font-semibold tabular-nums text-neutral-500 dark:text-neutral-400">
@@ -251,14 +370,7 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                 </span>
               </div>
 
-              <div
-                role="progressbar"
-                aria-label="Questionnaire progress"
-                aria-valuemin={1}
-                aria-valuemax={questions.length}
-                aria-valuenow={step + 1}
-                className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]"
-              >
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-sky-500 transition-[width] duration-300 ease-out"
                   style={{ width: `${progressPct}%` }}
@@ -266,20 +378,23 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
               </div>
             </div>
 
-            {/* One question card at a time */}
+            {/* Strictly ONE Question Card Visible At a Time */}
             <AnimatePresence mode="wait" custom={direction}>
               <motion.section
                 key={currentQuestion.id}
                 aria-label={`Question ${step + 1} of ${questions.length}`}
                 custom={direction}
-                initial={{ opacity: 0, x: direction * 24 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: direction * -24 }}
+                initial={{ opacity: 0, x: direction * 24, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, x: direction * -24, filter: 'blur(4px)' }}
                 transition={{ type: 'spring', duration: 0.42, bounce: 0.1 }}
                 className="lg3d-stage rounded-[28px] p-6 sm:p-8"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.07] bg-neutral-100/80 px-2.5 py-0.5 font-mono text-[10px] font-medium text-neutral-600 uppercase dark:border-white/10 dark:bg-white/[0.07] dark:text-neutral-300">
+                    {currentQuestion.source === 'ai-deep-dive' && (
+                      <HugeiconsIcon icon={SparklesIcon} className="size-3 text-sky-500" />
+                    )}
                     {currentQuestion.category} ·{' '}
                     {currentQuestion.kind === 'mcq'
                       ? currentQuestion.allowMultiple
@@ -293,14 +408,17 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                   </span>
                 </div>
 
-                <h1 className="mt-4 text-xl leading-snug font-semibold tracking-[-0.025em] text-neutral-950 sm:text-2xl dark:text-white">
+                <h1 className="mt-4 text-xl font-semibold leading-snug tracking-[-0.025em] text-neutral-950 sm:text-2xl dark:text-white">
                   {currentQuestion.prompt}
                 </h1>
 
                 {currentQuestion.helperText && (
-                  <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">{currentQuestion.helperText}</p>
+                  <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">
+                    {currentQuestion.helperText}
+                  </p>
                 )}
 
+                {/* Control Switch Driven Directly by `question.kind`: 'mcq' vs 'text' */}
                 {currentQuestion.kind === 'mcq' && currentQuestion.options ? (
                   <div className="mt-6 space-y-3">
                     {currentQuestion.options.map((opt, oIdx) => {
@@ -309,7 +427,6 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                         <button
                           key={opt.id}
                           type="button"
-                          aria-pressed={selected}
                           onClick={() => toggleOption(currentQuestion, opt.id)}
                           className={`lg3d-tile group flex w-full cursor-pointer items-center justify-between gap-3 rounded-[20px] px-4 py-3.5 text-left hover:-translate-y-[1px] active:scale-[0.99] ${
                             selected ? 'ring-2 ring-neutral-950/35 dark:ring-white/45' : ''
@@ -326,9 +443,13 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                               {oIdx + 1}
                             </span>
                             <div className="min-w-0">
-                              <span className="block text-sm font-medium text-neutral-950 dark:text-white">{opt.label}</span>
+                              <span className="block text-sm font-medium text-neutral-950 dark:text-white">
+                                {opt.label}
+                              </span>
                               {opt.hint && (
-                                <span className="mt-0.5 block text-xs text-neutral-500 dark:text-neutral-400">{opt.hint}</span>
+                                <span className="mt-0.5 block text-xs text-neutral-500 dark:text-neutral-400">
+                                  {opt.hint}
+                                </span>
                               )}
                             </div>
                           </div>
@@ -336,7 +457,9 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                           <HugeiconsIcon
                             icon={CheckmarkCircle02Icon}
                             className={`size-5 shrink-0 transition-opacity ${
-                              selected ? 'text-emerald-600 opacity-100 dark:text-emerald-400' : 'opacity-0 group-hover:opacity-25'
+                              selected
+                                ? 'text-emerald-600 opacity-100 dark:text-emerald-400'
+                                : 'opacity-0 group-hover:opacity-25'
                             }`}
                           />
                         </button>
@@ -347,7 +470,6 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                       <div className="pt-2">
                         <input
                           type="text"
-                          maxLength={1500}
                           aria-label="Additional details or custom answer"
                           value={currentState.textValue}
                           onChange={(e) => updateText(currentQuestion.id, e.target.value)}
@@ -362,36 +484,17 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                     <textarea
                       aria-label={currentQuestion.prompt}
                       rows={4}
-                      maxLength={2000}
                       value={currentState.textValue}
                       onChange={(e) => updateText(currentQuestion.id, e.target.value)}
-                      placeholder={currentQuestion.placeholder ?? 'Share your thoughts, links, or details here...'}
+                      placeholder={
+                        currentQuestion.placeholder ?? 'Share your thoughts, links, or details here...'
+                      }
                       className="no-scrollbar min-h-[120px] w-full resize-y rounded-2xl border border-black/[0.08] bg-neutral-50/80 p-4 text-sm leading-relaxed text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-black/25 focus:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-white/30 dark:focus:bg-white/[0.07]"
                     />
                   </div>
                 )}
 
-                {isLastStep && (
-                  <div className="mt-6">
-                    <label
-                      htmlFor="client-name"
-                      className="block text-xs font-medium text-neutral-600 dark:text-neutral-300"
-                    >
-                      Your name (optional)
-                    </label>
-                    <input
-                      id="client-name"
-                      type="text"
-                      maxLength={120}
-                      autoComplete="name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="mt-1.5 h-11 w-full rounded-2xl border border-black/[0.08] bg-neutral-50/80 px-4 text-sm text-neutral-900 outline-none focus:border-black/25 focus:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:text-white dark:focus:border-white/30 dark:focus:bg-white/[0.07]"
-                    />
-                  </div>
-                )}
-
-                {/* Step navigation */}
+                {/* Step Navigation Footer */}
                 <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-5 dark:border-white/[0.08]">
                   <GlassButton
                     size="md"
@@ -404,17 +507,19 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                   </GlassButton>
 
                   <div className="flex items-center gap-2.5">
-                    {!currentQuestion.required && !hasResponse(currentQuestion, currentState) && !isLastStep && (
-                      <button
-                        type="button"
-                        onClick={() => goToStep(step + 1)}
-                        className="cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium text-neutral-500 hover:bg-black/5 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white"
-                      >
-                        Skip
-                      </button>
-                    )}
+                    {!currentQuestion.required &&
+                      !hasCurrentResponse(currentQuestion, currentState) &&
+                      step < questions.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={() => goToStep(step + 1)}
+                          className="cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium text-neutral-500 hover:bg-black/5 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white"
+                        >
+                          Skip
+                        </button>
+                      )}
 
-                    {!isLastStep ? (
+                    {step < questions.length - 1 ? (
                       <GlassButton
                         size="md"
                         material="tinted"
@@ -427,17 +532,17 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                       </GlassButton>
                     ) : (
                       <GlassActionButton
-                        aria-label="Send answers"
+                        aria-label="Submit Responses"
                         resetKey={actionResetKey}
                         size="md"
                         material="tinted"
                         className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
-                        pendingLabel="Sending answers"
-                        successLabel="Sent"
+                        pendingLabel="Saving answers"
+                        successLabel="Submitted"
                         onAction={handleSubmit}
                         onActionError={() => setActionResetKey((k) => k + 1)}
                       >
-                        Send Answers
+                        Submit Responses
                       </GlassActionButton>
                     )}
                   </div>
@@ -447,40 +552,6 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
           </div>
         )}
       </main>
-    </div>
-  )
-}
-
-function ThemeToggle({ theme, onChangeTheme }: { theme: ThemeMode; onChangeTheme: (next: ThemeMode) => void }) {
-  return (
-    <GlassButton
-      size="sm"
-      material="clear"
-      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-      className="w-9 !px-0"
-      onClick={(e) => sweepToggleTheme(theme === 'dark' ? 'light' : 'dark', e.currentTarget, onChangeTheme)}
-    >
-      <HugeiconsIcon icon={theme === 'dark' ? Sun03Icon : Moon02Icon} className="size-4" />
-    </GlassButton>
-  )
-}
-
-function NoticeCard({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="lg3d-stage relative z-10 flex w-full max-w-md flex-col items-center rounded-[28px] p-8 text-center">
-      <ClarifiHexagon size={46} />
-      <h1 className="mt-4 text-xl font-semibold tracking-tight text-neutral-950 dark:text-white">{title}</h1>
-      <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">{children}</p>
-    </div>
-  )
-}
-
-/** Full-page message for links that can't take answers (invalid, closed, failed to load). */
-export function ClientLinkNotice({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center bg-[var(--br-bg)] px-4 text-[var(--br-fg)]">
-      <CursorGridBackdrop />
-      <NoticeCard title={title}>{children}</NoticeCard>
     </div>
   )
 }

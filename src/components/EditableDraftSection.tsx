@@ -26,8 +26,6 @@ import {
 import { gatherPage } from '@/components/liquid-glass/glass-gather'
 import { lightGlass } from '@/components/liquid-glass/glass-layer'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { shareUrlFor } from '@/lib/briefsApi'
-import { hasPendingAnswers } from '@/lib/questionnaire'
 import type { BriefProject, DraftQuestion } from '@/types/brief'
 
 interface EditableDraftSectionProps {
@@ -39,8 +37,6 @@ interface EditableDraftSectionProps {
   }) => void
   onOpenFormPreview: () => void
   onViewResponse: () => void
-  /** Replaces copying the share link, e.g. on the landing demo where the brief has no form yet. */
-  onCopyFormLink?: () => void
 }
 
 export function EditableDraftSection({
@@ -48,10 +44,8 @@ export function EditableDraftSection({
   onUpdateDraft,
   onOpenFormPreview,
   onViewResponse,
-  onCopyFormLink,
 }: EditableDraftSectionProps) {
-  // Opens on the ready-to-send message; the Questions tab is where it gets edited.
-  const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'brief-doc'>('preview')
+  const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'brief-doc'>('edit')
   const [newQOpen, setNewQOpen] = useState(false)
   const [newQText, setNewQText] = useState('')
   const [copiedMsg, setCopiedMsg] = useState(false)
@@ -122,24 +116,16 @@ export function EditableDraftSection({
   }
 
   const handleCopyLink = async (btn: HTMLElement) => {
-    if (onCopyFormLink) {
-      onCopyFormLink()
-      return
-    }
-    const url = shareUrlFor(project.shareToken)
     try {
-      await copyWithFallback(url)
+      await copyWithFallback(project.shareUrl)
       triggerButtonRipple(btn)
       setCopiedLink(true)
       if (linkTimerRef.current) window.clearTimeout(linkTimerRef.current)
       linkTimerRef.current = window.setTimeout(() => setCopiedLink(false), 2200)
-      toast.success('Client form link copied', {
-        description: project.formOpen
-          ? 'Your client can answer the open questions without signing in.'
-          : 'Note: the form is closed. Reopen it from Client Form to accept answers.',
+    } catch (err) {
+      toast.error('Unable to copy form link', {
+        description: err instanceof Error ? err.message : 'Clipboard permission denied.',
       })
-    } catch {
-      toast.info('Copy the form link manually', { description: url })
     }
   }
 
@@ -375,7 +361,7 @@ export function EditableDraftSection({
 
           <GlassButton
             size="md"
-            aria-label={copiedLink ? 'Link Copied' : 'Copy Form Link'}
+            aria-label={copiedLink ? 'Link Copied' : 'Copy Link'}
             className={
               copiedLink ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' : ''
             }
@@ -383,10 +369,10 @@ export function EditableDraftSection({
             iconPosition="start"
             onClick={(e) => void handleCopyLink(e.currentTarget)}
           >
-            {copiedLink ? 'Link Copied' : 'Copy Form Link'}
+            {copiedLink ? 'Link Copied' : 'Copy Link'}
           </GlassButton>
 
-          {hasPendingAnswers(project) && (
+          {project.clientSubmission && (
             <GlassButton
               size="md"
               material="clear"
@@ -407,7 +393,7 @@ export function EditableDraftSection({
           iconPosition="start"
           onClick={onOpenFormPreview}
         >
-          Client Form & Answers
+          Preview Client Form
         </GlassButton>
       </div>
 

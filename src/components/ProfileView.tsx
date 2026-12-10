@@ -3,7 +3,6 @@ import { ArrowLeft02Icon, CheckmarkCircle02Icon } from '@hugeicons/core-free-ico
 import { motion } from 'motion/react'
 import { useState } from 'react'
 
-import { AccountSettings, type AccountInfo } from '@/components/AccountSettings'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
@@ -11,12 +10,8 @@ import type { Discipline, DraftTone, FreelancerProfile, TypicalClient } from '@/
 
 interface ProfileViewProps {
   profile: FreelancerProfile
-  /** Persists the profile; resolves to true when saved. */
-  onSave: (next: FreelancerProfile) => Promise<boolean>
+  onSave: (next: FreelancerProfile) => void
   onBack: () => void
-  account: AccountInfo
-  /** Called after the account was deleted. */
-  onAccountDeleted: () => void
 }
 
 const DISCIPLINES: { value: Discipline; label: string }[] = [
@@ -38,9 +33,8 @@ const SERVICES_POOL = [
   'UX Audits',
 ]
 
-export function ProfileView({ profile, onSave, onBack, account, onAccountDeleted }: ProfileViewProps) {
+export function ProfileView({ profile, onSave, onBack }: ProfileViewProps) {
   const [draft, setDraft] = useState<FreelancerProfile>(profile)
-  const [saving, setSaving] = useState(false)
 
   const toggleService = (service: string, checked: boolean) => {
     setDraft((prev) => ({
@@ -173,31 +167,23 @@ export function ProfileView({ profile, onSave, onBack, account, onAccountDeleted
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-5 dark:border-white/[0.08]">
-            <p className="max-w-sm text-xs text-neutral-500 dark:text-neutral-400">
-              Applies to new analyses and re-audits. Briefs already reviewed keep their questions until you re-audit them.
-            </p>
+          <div className="flex justify-end border-t border-black/[0.06] pt-5 dark:border-white/[0.08]">
             <GlassButton
               size="lg"
               material="tinted"
               className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
               icon={<HugeiconsIcon icon={CheckmarkCircle02Icon} />}
               iconPosition="start"
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true)
-                const ok = await onSave(draft)
-                setSaving(false)
-                if (ok) onBack()
+              onClick={() => {
+                onSave(draft)
+                onBack()
               }}
             >
-              {saving ? 'Saving…' : 'Save Preferences'}
+              Save Preferences
             </GlassButton>
           </div>
         </div>
       </div>
-
-      <AccountSettings account={account} onDeleted={onAccountDeleted} />
     </motion.div>
   )
 }

@@ -3,11 +3,13 @@ import {
   ArrowLeftRightIcon,
   File01Icon,
   Image01Icon,
+  Link02Icon,
   PencilEdit02Icon,
 } from '@hugeicons/core-free-icons'
 import { motion } from 'motion/react'
 import { useState, type DragEvent, type ReactNode } from 'react'
 
+import { GlassButton } from '@/components/liquid-glass'
 import type { BriefItemStatus, BriefProject, ReviewItem, TextHighlight } from '@/types/brief'
 
 interface SplitReviewStageProps {
@@ -15,8 +17,7 @@ interface SplitReviewStageProps {
   splitPulseKey: number
   onReanalyzeText: (nextText: string) => void
   onMoveReviewItem: (itemId: string, targetStatus: BriefItemStatus) => void
-  /** Show "Edit wording" (re-audit). Off on the landing demo, where nothing can be re-analysed. */
-  allowEditWording?: boolean
+  onOpenConnectMeet?: () => void
 }
 
 const COLUMNS: {
@@ -135,7 +136,7 @@ export function SplitReviewStage({
   splitPulseKey,
   onReanalyzeText,
   onMoveReviewItem,
-  allowEditWording = true,
+  onOpenConnectMeet,
 }: SplitReviewStageProps) {
   const [activeReviewId, setActiveReviewId] = useState<string | null>(null)
   const [editingOriginal, setEditingOriginal] = useState(false)
@@ -176,18 +177,18 @@ export function SplitReviewStage({
               Round {project.iteration}/2
             </span>
           </div>
-          {project.analysisEngine && (
-            <p className="mt-1 font-mono text-[11px] text-neutral-400 dark:text-neutral-500">
-              {project.analysisEngine === 'ai'
-                ? `AI review${project.analysisMeta.model ? ` (${project.analysisMeta.model})` : ''} · every quote verified against the client's text${
-                    project.analysisMeta.droppedQuotes
-                      ? ` · ${project.analysisMeta.droppedQuotes} unverifiable quote${project.analysisMeta.droppedQuotes > 1 ? 's' : ''} discarded`
-                      : ''
-                  }`
-                : `Rule-based review (AI unavailable${project.analysisMeta.fallbackReason ? `: ${project.analysisMeta.fallbackReason}` : ''})`}
-            </p>
-          )}
         </div>
+
+        {onOpenConnectMeet && (
+          <GlassButton
+            size="sm"
+            material="clear"
+            icon={<HugeiconsIcon icon={Link02Icon} />}
+            onClick={onOpenConnectMeet}
+          >
+            Connect Meet
+          </GlassButton>
+        )}
       </div>
 
       {/* SINGLE CLIENT REQUEST BOX ON TOP */}
@@ -203,19 +204,17 @@ export function SplitReviewStage({
             Original Client Message (Quoted)
           </h2>
 
-          {allowEditWording && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!editingOriginal) setDraftOriginal(project.originalText)
-                setEditingOriginal((prev) => !prev)
-              }}
-              className="lg3d-tile inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-700 active:scale-[0.97] dark:text-neutral-200"
-            >
-              <HugeiconsIcon icon={PencilEdit02Icon} className="size-3.5" />
-              {editingOriginal ? 'Cancel' : 'Edit wording'}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (!editingOriginal) setDraftOriginal(project.originalText)
+              setEditingOriginal((prev) => !prev)
+            }}
+            className="lg3d-tile inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-700 active:scale-[0.97] dark:text-neutral-200"
+          >
+            <HugeiconsIcon icon={PencilEdit02Icon} className="size-3.5" />
+            {editingOriginal ? 'Cancel' : 'Edit wording'}
+          </button>
         </div>
 
         <div className="rounded-2xl border border-black/[0.06] bg-black/[0.03] p-4 dark:border-white/[0.08] dark:bg-white/[0.03]">

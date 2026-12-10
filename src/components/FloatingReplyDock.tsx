@@ -3,7 +3,7 @@ import {
   Cancel01Icon,
   CheckmarkCircle02Icon,
   MessageEdit01Icon,
-  Link02Icon,
+  RotateCcwIcon,
 } from '@hugeicons/core-free-icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { useState } from 'react'
@@ -19,18 +19,15 @@ import {
   useGlassPopup,
 } from '@/components/liquid-glass/glass-popup'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { formatWhen } from '@/lib/format'
 import type { ThemeMode } from '@/lib/themeSweep'
+import { SAMPLE_PRESETS } from '@/lib/briefEngine'
 import type { BriefProject } from '@/types/brief'
 
 interface FloatingReplyDockProps {
   project: BriefProject
   sidebarOpen?: boolean
   theme?: ThemeMode
-  /** Sends the reply to the server; rejects on failure. */
-  onSubmitFollowUp: (replyText: string) => Promise<unknown>
-  /** Opens the shareable client form and any submitted answers. */
-  onOpenFormPreview: () => void
+  onSubmitFollowUp: (replyText: string) => void
 }
 
 export function FloatingReplyDock({
@@ -38,7 +35,6 @@ export function FloatingReplyDock({
   sidebarOpen = false,
   theme = 'light',
   onSubmitFollowUp,
-  onOpenFormPreview,
 }: FloatingReplyDockProps) {
   const popup = useGlassPopup({ opening: 'grow', liveReflection: true })
   const [open, setOpen] = useState(false)
@@ -47,21 +43,18 @@ export function FloatingReplyDock({
 
   const maxReached = project.iteration >= 2
 
-  const pendingSubmissions = project.submissions.filter((s) => s.appliedRound === null)
+  const simulateClientReply = () => {
+    const preset = SAMPLE_PRESETS.find((p) => p.title === project.title) ?? SAMPLE_PRESETS[0]
+    setReplyText(project.iteration === 0 ? preset.sampleFollowUp1 : preset.sampleFollowUp2)
+  }
 
   const handleApply = async () => {
     if (!replyText.trim()) {
       toast.error('Paste the client follow-up response first')
       throw new Error('Empty follow-up')
     }
-    try {
-      await onSubmitFollowUp(replyText.trim())
-    } catch (error) {
-      toast.error('Could not process the reply', {
-        description: error instanceof Error ? error.message : 'Please try again.',
-      })
-      throw error
-    }
+    await new Promise((r) => setTimeout(r, 420))
+    onSubmitFollowUp(replyText.trim())
     setReplyText('')
     setResetBtnKey((k) => k + 1)
     setOpen(false)
@@ -153,11 +146,9 @@ export function FloatingReplyDock({
                           className="rounded-xl bg-current/[0.06] px-3 py-2 text-xs"
                         >
                           <span className="font-mono text-[10px] font-semibold opacity-65">
-                            R{f.round} · {f.source === 'client_form' ? 'Form answers' : 'Reply'} ·{' '}
-                            {formatWhen(f.timestamp)} · +{f.resolvedCount} resolved:
+                            R{f.round} · +{f.resolvedCount} resolved:
                           </span>{' '}
-                          <span className="whitespace-pre-wrap opacity-85">“{f.clientReply}”</span>
-                          {f.summaryNote && <p className="mt-1 opacity-60">{f.summaryNote}</p>}
+                          <span className="opacity-85">“{f.clientReply}”</span>
                         </div>
                       ))}
                     </div>
@@ -181,16 +172,11 @@ export function FloatingReplyDock({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
                           type="button"
-                          onClick={() => {
-                            setOpen(false)
-                            onOpenFormPreview()
-                          }}
+                          onClick={simulateClientReply}
                           className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-current/8 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-current/14"
                         >
-                          <HugeiconsIcon icon={Link02Icon} className="size-3.5" />
-                          {pendingSubmissions.length
-                            ? `${pendingSubmissions.length} form answer${pendingSubmissions.length > 1 ? 's' : ''} waiting`
-                            : 'Client form & answers'}
+                          <HugeiconsIcon icon={RotateCcwIcon} className="size-3.5" />
+                          Simulate reply
                         </button>
 
                         <GlassActionButton

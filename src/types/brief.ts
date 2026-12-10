@@ -22,26 +22,17 @@ export interface FreelancerProfile {
 
 export type BriefItemStatus = 'confirmed' | 'unclear' | 'missing'
 
-export const TRACKER_CATEGORIES = [
-  'Goals & Audience',
-  'Deliverables & Scope',
-  'Timeline & Dates',
-  'Constraints & Assets',
-] as const
-
-export type TrackerCategory = (typeof TRACKER_CATEGORIES)[number]
-
-export type AttachmentExtractStatus = 'ok' | 'empty' | 'unsupported' | 'failed' | 'skipped'
+export type TrackerCategory =
+  | 'Goals & Audience'
+  | 'Deliverables & Scope'
+  | 'Timeline & Dates'
+  | 'Constraints & Assets'
 
 export interface BriefAttachment {
   id: string
   name: string
   sizeLabel: string
-  sizeBytes: number
-  mimeType: string
   kind: 'document' | 'image' | 'brief'
-  /** Whether text could be read from the file for analysis. */
-  extractStatus: AttachmentExtractStatus
 }
 
 export interface GuidedAnswers {
@@ -59,14 +50,8 @@ export interface ReviewItem {
   quote?: string
   explanation: string
   round: 0 | 1 | 2
-  /** True once the freelancer dragged this card to another column. */
   movedByUser?: boolean
-  /** Question to ask the client if this item is (or is moved to) unclear / missing. */
   suggestedQuestion?: string
-  /** Ids of the question, todo and confirmed fact generated for this item, so moves stay in sync. */
-  questionId?: string
-  todoId?: string
-  factId?: string
 }
 
 export interface TextHighlight {
@@ -111,18 +96,17 @@ export interface DraftQuestion {
 
 export interface FollowUpEntry {
   round: 1 | 2
-  source: 'freelancer' | 'client_form'
   clientReply: string
-  /** ISO timestamp */
   timestamp: string
   resolvedCount: number
   summaryNote: string
 }
 
 /**
- * Client questionnaire shown at /f/<shareToken>. Built from the brief's included questions by
- * buildQuestionnaire() (src/lib/questionnaire.ts): `kind === 'mcq'` renders option cards (plus an
- * optional note), `kind === 'text'` an open text box. One question is shown at a time.
+ * Backend / Claude API contract for Shareable Client Questionnaire Links:
+ * The frontend checks `question.kind === 'mcq'` to render selectable options
+ * (plus optional custom note) vs `question.kind === 'text'` for an open text box.
+ * Only one InteractiveQuestion is displayed on screen at a time.
  */
 export type QuestionnaireItemKind = 'mcq' | 'text'
 
@@ -139,8 +123,8 @@ export interface InteractiveQuestion {
   prompt: string
   helperText?: string
   category: TrackerCategory
-  /** 'original-draft' maps from the brief's questions; 'extra' is an optional standard question added after them */
-  source: 'original-draft' | 'extra'
+  /** 'original-draft' maps from DraftQuestion items; 'ai-deep-dive' adds creative follow-up context */
+  source: 'original-draft' | 'ai-deep-dive'
   required: boolean
   /** Provided when kind === 'mcq' */
   options?: QuestionnaireOption[]
@@ -151,42 +135,53 @@ export interface InteractiveQuestion {
   placeholder?: string
 }
 
-export interface FormSubmissionAnswer {
+export interface ClientQuestionAnswer {
   questionId: string
-  question: string
-  /** Full answer as text (chosen options + note for multiple choice). This is what follow-up rounds read. */
-  answer: string
-  /** How the question was asked on the form. Missing on submissions from the older text-only form. */
-  kind?: QuestionnaireItemKind
-  /** Option labels the client picked, for multiple-choice questions. */
-  choices?: string[]
+  prompt: string
+  kind: QuestionnaireItemKind
+  category: TrackerCategory
+  selectedOptionIds?: string[]
+  selectedLabels?: string[]
+  textValue?: string
 }
 
-/** Answers a client sent through the public form link. */
-export interface FormSubmission {
+export interface ClientFormSubmission {
   id: string
-  submitterName: string
-  answers: FormSubmissionAnswer[]
-  appliedRound: 1 | 2 | null
-  /** ISO timestamp */
-  createdAt: string
+  submittedAt: string
+  submittedByName: string
+  submittedByEmail?: string
+  answers: ClientQuestionAnswer[]
 }
 
-export interface AnalysisMeta {
-  /** Model id used, when the AI step ran. */
-  model?: string
-  /** Why the analysis fell back to rules only, if it did. */
-  fallbackReason?: string
-  /** Quotes returned by the model that could not be found in the source text (dropped). */
-  droppedQuotes?: number
+export interface MeetingSummaryFactInput {
+  category: TrackerCategory
+  label: string
+  detail: string
+  quote?: string
+}
+
+export interface MeetingSummaryTodoInput {
+  category: TrackerCategory
+  task: string
+  severity: 'missing' | 'unclear'
+  priority: 'high' | 'medium' | 'low'
+  linkedQuote?: string
+}
+
+export interface MeetingSummary {
+  id: string
+  createdAt: string
+  source: 'interval' | 'call-end'
+  transcriptCount: number
+  summary: string
+  newFacts: MeetingSummaryFactInput[]
+  newTodos: MeetingSummaryTodoInput[]
 }
 
 export interface BriefProject {
   id: string
   title: string
   clientName: string
-  /** ISO timestamps */
-  createdAt: string
   updatedAt: string
   stage: 'composer' | 'split-review'
   iteration: 0 | 1 | 2
@@ -200,18 +195,9 @@ export interface BriefProject {
   draftIntro: string
   draftClosing: string
   questions: DraftQuestion[]
+  interactiveQuestions?: InteractiveQuestion[]
+  clientSubmission?: ClientFormSubmission
   followUps: FollowUpEntry[]
-  submissions: FormSubmission[]
-  /** Public client form token: the form lives at /f/<shareToken>. */
-  shareToken: string
-  formOpen: boolean
-  analysisEngine: 'ai' | 'rules' | null
-  analysisMeta: AnalysisMeta
-}
-
-export const DEFAULT_GUIDED_ANSWERS: GuidedAnswers = {
-  pricingModel: 'Fixed scope',
-  contentOwner: 'To be decided',
-  revisionRounds: '2 rounds',
-  extraNotes: '',
+  meetingSummaries?: MeetingSummary[]
+  shareUrl: string
 }

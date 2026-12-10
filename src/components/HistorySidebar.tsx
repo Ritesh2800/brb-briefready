@@ -45,8 +45,6 @@ import {
   GlassMenuTrigger,
 } from '@/components/liquid-glass/glass-menu'
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
-import { formatWhen } from '@/lib/format'
-import { hasPendingAnswers } from '@/lib/questionnaire'
 import type { ThemeMode } from '@/lib/themeSweep'
 import type { BriefProject } from '@/types/brief'
 
@@ -415,7 +413,7 @@ export function HistorySidebar({
                             {p.clientName}
                           </p>
                           <div className="mt-2 flex items-center justify-between pl-3 font-mono text-[10px] tabular-nums text-neutral-400 dark:text-neutral-500">
-                            <span>{formatWhen(p.updatedAt)}</span>
+                            <span>{p.updatedAt}</span>
                             <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
                               {p.stage === 'composer' ? 'Draft' : `${p.iteration}/2`}
                             </span>
@@ -453,7 +451,7 @@ export function HistorySidebar({
                                 </GlassMenuTrigger>
                               </GlassButtonGroup>
                               <GlassMenuContent align="end">
-                                {hasPendingAnswers(p) && onViewResponse && (
+                                {p.clientSubmission && onViewResponse && (
                                   <GlassMenuItem onSelect={() => onViewResponse(p)}>
                                     <HugeiconsIcon icon={Message02Icon} />
                                     View Response

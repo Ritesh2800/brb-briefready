@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mock Google Meet — Clarifi Caption Tester</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #0f1115;
+        color: #f1f5f9;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 24px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: #161920;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      header span {
+        font-size: 12px;
+        color: #94a3b8;
+      }
+      main {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 340px;
+        gap: 20px;
+        padding: 20px 24px 96px;
+        max-width: 1200px;
+        width: 100%;
+        margin: 0 auto;
+        box-sizing: border-box;
+      }
+      @media (max-width: 900px) {
+        main {
+          grid-template-columns: 1fr;
+        }
+      }
+      .stage {
+        position: relative;
+        background: #181c24;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 22px;
+        padding: 20px;
+        min-height: 460px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .participant {
+        background: #202632;
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 16px;
+        height: 160px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+      .avatar {
+        width: 52px;
+        height: 52px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #0284c7, #6366f1);
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 18px;
+      }
+      .captions-box {
+        margin-top: 18px;
+        min-height: 140px;
+        max-height: 220px;
+        overflow-y: auto;
+        border-radius: 16px;
+        background: rgba(8, 10, 14, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 14px 16px;
+      }
+      .captions-box[hidden] {
+        display: none;
+      }
+      .caption-row {
+        margin-bottom: 10px;
+        line-height: 1.45;
+        font-size: 14px;
+      }
+      .caption-row:last-child {
+        margin-bottom: 0;
+      }
+      .caption-speaker {
+        font-weight: 700;
+        color: #7dd3fc;
+        margin-right: 8px;
+      }
+      .caption-text {
+        color: #f8fafc;
+      }
+      .controls-panel {
+        background: #161920;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 22px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .controls-panel h2 {
+        margin: 0;
+        font-size: 14px;
+      }
+      .hint {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #94a3b8;
+      }
+      label {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        color: #cbd5e1;
+        margin-bottom: 4px;
+      }
+      input,
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: #0f1115;
+        color: #f8fafc;
+        padding: 8px 10px;
+        font-size: 12px;
+        font-family: inherit;
+      }
+      button {
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: #2563eb;
+        color: #fff;
+        border-radius: 999px;
+        padding: 9px 14px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: rgba(255, 255, 255, 0.08);
+      }
+      button.danger {
+        background: #dc2626;
+        border-color: #ef4444;
+      }
+      .call-bar {
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 14px;
+      }
+      .ended-banner {
+        display: none;
+        padding: 18px;
+        border-radius: 16px;
+        background: rgba(239, 68, 68, 0.14);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        text-align: center;
+      }
+      .ended-banner.visible {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Mock Google Meet · Clarifi Caption Harness</h1>
+      <span>Matches extension/meet-content.js on http://localhost:5173/mock-meet.html</span>
+    </header>
+
+    <main>
+      <section class="stage">
+        <div class="tiles">
+          <div class="participant">
+            <div class="avatar">MC</div>
+            <div>Maya Chen (Client)</div>
+          </div>
+          <div class="participant">
+            <div class="avatar">AL</div>
+            <div>Alex Lee (Freelancer)</div>
+          </div>
+        </div>
+
+        <div id="ended-banner" class="ended-banner">
+          <strong>You left the meeting</strong>
+          <p class="hint" style="margin-top: 6px">
+            The Clarifi extension flushes unsent captions automatically on call end.
+          </p>
+        </div>
+
+        <div
+          id="captions-region"
+          class="captions-box"
+          role="region"
+          aria-live="polite"
+          aria-label="Captions"
+          hidden
+        ></div>
+
+        <div class="call-bar">
+          <button
+            id="toggle-captions-btn"
+            type="button"
+            class="secondary"
+            aria-label="Turn on captions"
+            aria-pressed="false"
+          >
+            Turn on captions
+          </button>
+          <button
+            id="leave-call-btn"
+            type="button"
+            class="danger"
+            aria-label="Leave call"
+          >
+            Leave call
+          </button>
+        </div>
+      </section>
+
+      <aside class="controls-panel">
+        <h2>Simulate Live Captions</h2>
+        <p class="hint">
+          Load the unpacked <code>extension/</code> in Chrome, set your Project Pairing Code in the
+          extension popup, then trigger captions below. Use the floating
+          <strong>Clarifi is listening</strong> badge's <em>Send now</em> button or
+          <em>Leave call</em> to flush immediately.
+        </p>
+
+        <button id="play-script-btn" type="button">Play Sample Client Call Script</button>
+        <button id="edit-last-btn" type="button" class="secondary">
+          Extend Last Caption (Live Edit)
+        </button>
+
+        <hr style="border: none; border-top: 1px solid rgba(255, 255, 255, 0.08); width: 100%" />
+
+        <form id="custom-caption-form" style="display: flex; flex-direction: column; gap: 8px">
+          <div>
+            <label for="speaker-input">Speaker</label>
+            <input id="speaker-input" type="text" value="Maya Chen" />
+          </div>
+          <div>
+            <label for="text-input">Caption text</label>
+            <textarea
+              id="text-input"
+              rows="3"
+              placeholder="We need the marketing homepage and billing dashboard redesigned by May 15."
+            ></textarea>
+          </div>
+          <button type="submit" class="secondary">Emit Caption Line</button>
+        </form>
+      </aside>
+    </main>
+
+    <script>
+      const captionsRegion = document.getElementById('captions-region')
+      const toggleCaptionsBtn = document.getElementById('toggle-captions-btn')
+      const leaveCallBtn = document.getElementById('leave-call-btn')
+      const endedBanner = document.getElementById('ended-banner')
+      const playScriptBtn = document.getElementById('play-script-btn')
+      const editLastBtn = document.getElementById('edit-last-btn')
+      const customForm = document.getElementById('custom-caption-form')
+      const speakerInput = document.getElementById('speaker-input')
+      const textInput = document.getElementById('text-input')
+
+      let captionsOn = false
+      let lastTextEl = null
+
+      function setCaptionsEnabled(enabled) {
+        captionsOn = enabled
+        captionsRegion.hidden = !enabled
+        toggleCaptionsBtn.setAttribute('aria-pressed', String(enabled))
+        toggleCaptionsBtn.setAttribute(
+          'aria-label',
+          enabled ? 'Turn off captions' : 'Turn on captions',
+        )
+        toggleCaptionsBtn.textContent = enabled ? 'Turn off captions' : 'Turn on captions'
+      }
+
+      toggleCaptionsBtn.addEventListener('click', () => {
+        setCaptionsEnabled(!captionsOn)
+      })
+
+      function appendCaption(speaker, text) {
+        if (!captionsOn) setCaptionsEnabled(true)
+        const row = document.createElement('div')
+        row.className = 'caption-row'
+
+        const speakerEl = document.createElement('span')
+        speakerEl.className = 'caption-speaker'
+        speakerEl.textContent = speaker
+
+        const textEl = document.createElement('span')
+        textEl.className = 'caption-text'
+        textEl.textContent = text
+
+        row.appendChild(speakerEl)
+        row.appendChild(textEl)
+        captionsRegion.appendChild(row)
+        captionsRegion.scrollTop = captionsRegion.scrollHeight
+        lastTextEl = textEl
+      }
+
+      const SAMPLE_LINES = [
+        {
+          speaker: 'Maya Chen',
+          text: 'We need a full redesign of the SaaS marketing site and onboarding dashboard before our Q2 launch.',
+        },
+        {
+          speaker: 'Alex Lee',
+          text: 'Got it. Will your team provide the brand guidelines and Figma tokens, or should we refresh those too?',
+        },
+        {
+          speaker: 'Maya Chen',
+          text: 'We have a rough Figma file from last year, and our target launch window is mid-May.',
+        },
+        {
+          speaker: 'Maya Chen',
+          text: 'Our VP of Product still needs to sign off on the final pricing page copy.',
+        },
+      ]
+
+      playScriptBtn.addEventListener('click', () => {
+        if (!captionsOn) setCaptionsEnabled(true)
+        SAMPLE_LINES.forEach((line, index) => {
+          window.setTimeout(() => {
+            appendCaption(line.speaker, line.text)
+          }, index * 550)
+        })
+      })
+
+      editLastBtn.addEventListener('click', () => {
+        if (!lastTextEl) {
+          appendCaption('Maya Chen', 'We also need mobile responsive breakpoints included.')
+          return
+        }
+        lastTextEl.textContent = `${lastTextEl.textContent} Also please include mobile breakpoints.`
+      })
+
+      customForm.addEventListener('submit', (e) => {
+        e.preventDefault()
+        const speaker = speakerInput.value.trim() || 'Speaker'
+        const text = textInput.value.trim()
+        if (!text) return
+        appendCaption(speaker, text)
+        textInput.value = ''
+      })
+
+      leaveCallBtn.addEventListener('click', () => {
+        endedBanner.classList.add('visible')
+      })
+    </script>
+  </body>
+</html>

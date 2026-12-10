@@ -8,11 +8,13 @@ interface AmbientSpot {
   tilt: number
   outerRadius: string
   outerBackground: string
+  outerAnimClass: string
   coreTop: string
   coreLeft: string
   coreWidth: string
   coreHeight: string
   coreRadius: string
+  coreAnimClass: string
 }
 
 const ORGANIC_RADII = [
@@ -53,11 +55,13 @@ function createScatteredSpots(): AmbientSpot[] {
       tilt: Math.round(randBetween(-32, -8)),
       outerRadius: pick(ORGANIC_RADII),
       outerBackground: outerVariants[0],
+      outerAnimClass: 'clarifi-blob-ambient-a',
       coreTop: `${randBetween(16, 28).toFixed(0)}%`,
       coreLeft: `${randBetween(14, 28).toFixed(0)}%`,
       coreWidth: '52%',
       coreHeight: '60%',
       coreRadius: pick(ORGANIC_RADII),
+      coreAnimClass: 'clarifi-blob-ambient-core-a',
     },
     {
       id: 'spot-right-drift',
@@ -70,11 +74,13 @@ function createScatteredSpots(): AmbientSpot[] {
       tilt: Math.round(randBetween(8, 30)),
       outerRadius: pick(ORGANIC_RADII),
       outerBackground: outerVariants[1],
+      outerAnimClass: 'clarifi-blob-ambient-b',
       coreTop: `${randBetween(20, 34).toFixed(0)}%`,
       coreLeft: `${randBetween(16, 28).toFixed(0)}%`,
       coreWidth: '58%',
       coreHeight: '48%',
       coreRadius: pick(ORGANIC_RADII),
+      coreAnimClass: 'clarifi-blob-ambient-core-b',
     },
     {
       id: 'spot-lower-left',
@@ -87,11 +93,13 @@ function createScatteredSpots(): AmbientSpot[] {
       tilt: Math.round(randBetween(10, 32)),
       outerRadius: pick(ORGANIC_RADII),
       outerBackground: outerVariants[2],
+      outerAnimClass: 'clarifi-blob-ambient-c',
       coreTop: `${randBetween(16, 28).toFixed(0)}%`,
       coreLeft: `${randBetween(18, 32).toFixed(0)}%`,
       coreWidth: '52%',
       coreHeight: '60%',
       coreRadius: pick(ORGANIC_RADII),
+      coreAnimClass: 'clarifi-blob-ambient-core-a',
     },
     {
       id: 'spot-bottom-right',
@@ -104,11 +112,13 @@ function createScatteredSpots(): AmbientSpot[] {
       tilt: Math.round(randBetween(-28, -6)),
       outerRadius: pick(ORGANIC_RADII),
       outerBackground: outerVariants[3],
+      outerAnimClass: 'clarifi-blob-ambient-d',
       coreTop: `${randBetween(16, 28).toFixed(0)}%`,
       coreLeft: `${randBetween(16, 30).toFixed(0)}%`,
       coreWidth: '52%',
       coreHeight: '60%',
       coreRadius: pick(ORGANIC_RADII),
+      coreAnimClass: 'clarifi-blob-ambient-core-b',
     },
     // Subtle 5th asymmetrical accent either upper-right-inward or lower-left-inward
     Math.random() > 0.5
@@ -123,11 +133,13 @@ function createScatteredSpots(): AmbientSpot[] {
           tilt: Math.round(randBetween(-18, 18)),
           outerRadius: pick(ORGANIC_RADII),
           outerBackground: outerVariants[0],
+          outerAnimClass: 'clarifi-blob-ambient-b',
           coreTop: '22%',
           coreLeft: '24%',
           coreWidth: '50%',
           coreHeight: '56%',
           coreRadius: pick(ORGANIC_RADII),
+          coreAnimClass: 'clarifi-blob-ambient-core-a',
         }
       : {
           id: 'spot-accent-wisp',
@@ -140,26 +152,24 @@ function createScatteredSpots(): AmbientSpot[] {
           tilt: Math.round(randBetween(-18, 18)),
           outerRadius: pick(ORGANIC_RADII),
           outerBackground: outerVariants[1],
+          outerAnimClass: 'clarifi-blob-ambient-c',
           coreTop: '22%',
           coreLeft: '24%',
           coreWidth: '50%',
           coreHeight: '56%',
           coreRadius: pick(ORGANIC_RADII),
+          coreAnimClass: 'clarifi-blob-ambient-core-b',
         },
   ]
 
   return spots
 }
 
-/** Radius of the cursor-following grid reveal and glow (CSS px). */
-const SPOT_RADIUS = 200
-const SPOT_MASK = `radial-gradient(${SPOT_RADIUS}px circle at center, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.24) 45%, transparent 100%)`
-
 /**
  * Smooth cursor-reactive background grid:
  * - Keeps the balancing background light independent from the grid
  * - Reveals a soft, low-contrast grid + subtle feathered glow only in a radius around
- *   the user's pointer, moved by transform on RAF (0 React re-renders)
+ *   the user's pointer via lerped CSS variables on RAF (0 React re-renders, 60fps smooth)
  */
 export function CursorGridBackdrop() {
   const spotlightRef = useRef<HTMLDivElement>(null)
@@ -223,15 +233,13 @@ export function CursorGridBackdrop() {
       for (const el of nextLit) litEls.add(el)
     }
 
-    // The glow and grid are small boxes that follow the pointer by transform (composited, no
-    // full-screen repaint). The grid's background is shifted back so its lines stay put on screen.
     const applyVars = (x: number, y: number) => {
-      const left = x - SPOT_RADIUS
-      const top = y - SPOT_RADIUS
-      const move = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
-      glow.style.transform = move
-      spot.style.transform = move
-      spot.style.backgroundPosition = `${(-left).toFixed(1)}px ${(-top).toFixed(1)}px`
+      const px = `${x.toFixed(1)}px`
+      const py = `${y.toFixed(1)}px`
+      spot.style.setProperty('--grid-x', px)
+      spot.style.setProperty('--grid-y', py)
+      glow.style.setProperty('--grid-x', px)
+      glow.style.setProperty('--grid-y', py)
       applyGlassSpotlight(x, y, active)
     }
 
@@ -305,21 +313,21 @@ export function CursorGridBackdrop() {
       <div className="absolute inset-0 opacity-100 blur-2xl dark:hidden">
         {/* Center dynamic blue hourglass orbs */}
         <div
-          className="absolute top-[33%] left-[50%] h-[250px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          className="clarifi-backdrop-blob clarifi-blob-center-top absolute top-[33%] left-[50%] h-[250px] w-[300px] rounded-full will-change-transform"
           style={{
             background:
               'radial-gradient(ellipse at center, rgba(96, 165, 250, 0.2) 0%, rgba(186, 230, 253, 0.13) 48%, transparent 74%)',
           }}
         />
         <div
-          className="absolute top-[49%] left-[50%] h-[150px] w-[150px] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          className="clarifi-backdrop-blob clarifi-blob-center-core absolute top-[49%] left-[50%] h-[150px] w-[150px] rounded-full will-change-transform"
           style={{
             background:
               'radial-gradient(circle at center, rgba(59, 130, 246, 0.16) 0%, transparent 70%)',
           }}
         />
         <div
-          className="absolute top-[65%] left-[50%] h-[230px] w-[260px] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          className="clarifi-backdrop-blob clarifi-blob-center-bottom absolute top-[65%] left-[50%] h-[230px] w-[260px] rounded-full will-change-transform"
           style={{
             background:
               'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.2) 0%, rgba(147, 197, 253, 0.12) 50%, transparent 76%)',
@@ -339,14 +347,14 @@ export function CursorGridBackdrop() {
             }}
           >
             <div
-              className="h-full w-full"
+              className={`clarifi-backdrop-blob ${spot.outerAnimClass} h-full w-full will-change-transform`}
               style={{
                 borderRadius: spot.outerRadius,
                 background: spot.outerBackground,
               }}
             />
             <div
-              className="absolute"
+              className={`clarifi-backdrop-blob ${spot.coreAnimClass} absolute will-change-transform`}
               style={{
                 top: spot.coreTop,
                 left: spot.coreLeft,
@@ -361,7 +369,7 @@ export function CursorGridBackdrop() {
         ))}
       </div>
       <div
-        className="absolute inset-0 hidden blur-3xl dark:block"
+        className="absolute inset-0 opacity-0 blur-3xl dark:opacity-100"
         style={{
           background: [
             // Deep centered midnight-sapphire hourglass aura
@@ -380,23 +388,22 @@ export function CursorGridBackdrop() {
       {/* Subtle feathered ambient brightness tint following cursor (no harsh white flash) */}
       <div
         ref={glowRef}
-        className="absolute top-0 left-0 opacity-0 transition-opacity duration-500 ease-out will-change-transform"
+        className="absolute inset-0 opacity-0 transition-opacity duration-500 ease-out"
         style={{
-          width: SPOT_RADIUS * 2,
-          height: SPOT_RADIUS * 2,
-          background: `radial-gradient(${SPOT_RADIUS}px circle at center, var(--br-cursor-glow), transparent 68%)`,
+          background:
+            'radial-gradient(200px circle at var(--grid-x, 50%) var(--grid-y, 25%), var(--br-cursor-glow), transparent 68%)',
         }}
       />
 
       {/* Crisp grid layer revealed lightly around the cursor radius */}
       <div
         ref={spotlightRef}
-        className="bg-glass-grid-spotlight absolute top-0 left-0 opacity-0 transition-opacity duration-500 ease-out will-change-transform"
+        className="bg-glass-grid-spotlight absolute inset-0 opacity-0 transition-opacity duration-500 ease-out"
         style={{
-          width: SPOT_RADIUS * 2,
-          height: SPOT_RADIUS * 2,
-          WebkitMaskImage: SPOT_MASK,
-          maskImage: SPOT_MASK,
+          WebkitMaskImage:
+            'radial-gradient(200px circle at var(--grid-x, 50%) var(--grid-y, 25%), rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.24) 45%, transparent 100%)',
+          maskImage:
+            'radial-gradient(200px circle at var(--grid-x, 50%) var(--grid-y, 25%), rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.24) 45%, transparent 100%)',
         }}
       />
     </div>

@@ -39,20 +39,13 @@ const THEME_PALETTES = {
   },
 }
 
-export const THEME_STORAGE_KEY = 'briefready_theme_v1'
-
-/**
- * Applies a theme to <html>. `persist: false` is used when the app forces a theme
- * (e.g. light on the sign-in screens) without changing the freelancer's saved choice.
- */
-export function applyDomTheme(next: ThemeMode, { persist = true }: { persist?: boolean } = {}) {
+export function applyDomTheme(next: ThemeMode) {
   const root = document.documentElement
   root.setAttribute('data-theme', next)
   root.classList.toggle('dark', next === 'dark')
   root.style.colorScheme = next
-  if (!persist) return
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, next)
+    localStorage.setItem('briefready_theme_v1', next)
   } catch {
     // ignore
   }
