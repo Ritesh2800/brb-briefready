@@ -53,7 +53,14 @@ export async function listBriefs(): Promise<BriefProject[]> {
   return (await request<{ briefs: BriefProject[] }>('/api/briefs')).briefs
 }
 
-export async function createBrief(body: { duplicateOf?: string } = {}): Promise<BriefProject> {
+/** Id and last-change time of every brief: a cheap way to spot briefs created or edited elsewhere. */
+export async function listBriefSummaries(): Promise<{ id: string; updatedAt: string }[]> {
+  return (await request<{ briefs: { id: string; updatedAt: string }[] }>('/api/briefs?summary=1')).briefs
+}
+
+export async function createBrief(
+  body: { duplicateOf?: string; title?: string; clientName?: string } = {},
+): Promise<BriefProject> {
   return (await request<{ brief: BriefProject }>('/api/briefs', { method: 'POST', body: JSON.stringify(body) })).brief
 }
 

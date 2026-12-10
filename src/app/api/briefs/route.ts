@@ -13,10 +13,29 @@ import {
   type Supabase,
 } from '@/lib/server/briefs'
 
-/** GET /api/briefs -> the signed-in freelancer's briefs, newest first. */
-export async function GET() {
+/**
+ * GET /api/briefs -> the signed-in freelancer's briefs, newest first.
+ * GET /api/briefs?summary=1 -> just `{ id, updatedAt }` per brief, so an open workspace can poll
+ * cheaply for briefs created or changed elsewhere (the Chrome extension, another tab).
+ */
+export async function GET(request: NextRequest) {
   const auth = await requireUser()
   if (auth.error) return auth.error
+
+  if (request.nextUrl.searchParams.get('summary') === '1') {
+    const { data, error } = await auth.supabase
+      .from('briefs')
+      .select('id, updated_at')
+      .order('updated_at', { ascending: false })
+      .limit(200)
+    if (error) {
+      console.error('[api/briefs] summary failed:', error)
+      return jsonError(500, 'list_failed')
+    }
+    return NextResponse.json({
+      briefs: (data as { id: string; updated_at: string }[]).map((b) => ({ id: b.id, updatedAt: b.updated_at })),
+    })
+  }
 
   const { data, error } = await auth.supabase
     .from('briefs')

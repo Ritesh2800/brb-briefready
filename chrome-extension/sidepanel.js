@@ -48,11 +48,16 @@ async function flush() {
 
 window.addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow || event.origin !== appOrigin) return
-  if (event.data?.source === 'clarifi-panel' && event.data.type === 'ready') {
+  if (event.data?.source !== 'clarifi-panel') return
+  if (event.data.type === 'ready') {
     ready = true
     clearTimeout(readyTimer)
     offline.hidden = true
     void flush()
+  } else if (event.data.type === 'open') {
+    // Log in, or open a brief in the workspace, in a normal tab. Only Clarifi's own pages.
+    const path = String(event.data.path ?? '/')
+    if (path.startsWith('/') && !path.startsWith('//')) chrome.tabs.create({ url: appOrigin + path })
   }
 })
 
