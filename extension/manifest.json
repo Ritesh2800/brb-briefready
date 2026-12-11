@@ -1,36 +1,38 @@
 {
   "manifest_version": 3,
-  "name": "Clarifi",
-  "version": "1.1.0",
-  "description": "Turn selected text into a client brief and stream live Google Meet summaries into Clarifi.",
-  "permissions": ["contextMenus", "storage", "tabs"],
+  "name": "Clarifi for Google Meet",
+  "version": "0.2.0",
+  "description": "Runs Clarifi beside your Google Meet call: live transcript, what's told, what's missing, and a summary back in BriefReady.",
+  "permissions": [
+    "storage"
+  ],
   "host_permissions": [
     "https://meet.google.com/*",
-    "http://localhost:5173/*",
-    "http://*/*",
-    "https://*/*"
+    "http://localhost/*",
+    "http://127.0.0.1/*"
   ],
-  "action": {
-    "default_popup": "popup.html",
-    "default_title": "Clarifi Meet & Brief"
-  },
   "background": {
     "service_worker": "background.js"
   },
   "content_scripts": [
     {
       "matches": [
-        "https://meet.google.com/*",
-        "http://localhost:5173/mock-meet.html*"
+        "https://meet.google.com/*"
       ],
-      "js": ["meet-content.js"],
+      "js": [
+        "meet.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["http://localhost:5173/*"],
-      "exclude_matches": ["http://localhost:5173/mock-meet.html*"],
-      "js": ["clarifi-bridge.js"],
-      "run_at": "document_idle"
+      "matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "site.js"
+      ],
+      "run_at": "document_start"
     }
   ]
 }

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence } from 'motion/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { AuthOnboarding } from '@/components/AuthOnboarding'
 import { BriefComposer } from '@/components/BriefComposer'
@@ -6,15 +7,17 @@ import { ClarifiTutorialGuide } from '@/components/ClarifiTutorialGuide'
 import { ClientFormPreviewDialog } from '@/components/ClientFormPreviewDialog'
 import { ClientLinkPage } from '@/components/ClientLinkPage'
 import { ClientResponseDialog } from '@/components/ClientResponseDialog'
-import { ConnectMeetDialog } from '@/components/ConnectMeetDialog'
 import { CursorGridBackdrop } from '@/components/CursorGridBackdrop'
 import { EditableDraftSection } from '@/components/EditableDraftSection'
 import { FloatingReplyDock } from '@/components/FloatingReplyDock'
 import { HistoryGalleryView } from '@/components/HistoryGalleryView'
 import { HistorySidebar } from '@/components/HistorySidebar'
+import { MeetConnectDialog } from '@/components/MeetConnectDialog'
+import { MeetDock } from '@/components/MeetDock'
+import { MeetLivePanel } from '@/components/MeetLivePanel'
+import { MeetSummaryDialog } from '@/components/MeetSummaryDialog'
 import { GlassStyles } from '@/components/liquid-glass'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { MeetingSummariesSection } from '@/components/MeetingSummariesSection'
 import { Navbar, type NavRoute } from '@/components/Navbar'
 import { ProfileView } from '@/components/ProfileView'
 import { ProjectTrackersSection } from '@/components/ProjectTrackersSection'
@@ -30,10 +33,14 @@ import {
   syncReviewItemMove,
 } from '@/lib/briefEngine'
 import {
-  matchesPairingCode,
-  mergeMeetingSummaryIntoProject,
-  normalizeIncomingMeetingSummary,
-} from '@/lib/meetingSummary'
+  applyMeetToProject,
+  baselineCoverage,
+  buildMeetBoard,
+  buildMeetSummary,
+  DEMO_MEET_SCRIPT,
+  resolveSpeakerRole,
+} from '@/lib/meetEngine'
+import { onExtensionMessage, sendToExtension } from '@/lib/meetBridge'
 import { attachFluidScroll } from '@/lib/smoothScroll'
 import { applyDomTheme, type ThemeMode } from '@/lib/themeSweep'
 import type {
@@ -43,14 +50,24 @@ import type {
   ClientFormSubmission,
   FreelancerProfile,
   GuidedAnswers,
-  MeetingSummary,
+  MeetLine,
+  MeetSession,
 } from '@/types/brief'
 
 const STORAGE_PROFILE_KEY = 'briefready_profile_v1'
 const STORAGE_PROJECTS_KEY = 'briefready_projects_v1'
 const STORAGE_THEME_KEY = 'briefready_theme_v1'
 const STORAGE_SIGNUP_TUTORIAL_KEY = 'briefready_signup_tutorial_done_v1'
-const SESSION_IMPORT_KEY = 'briefready_pending_import_v1'
+const STORAGE_MEET_PROMPTED_KEY = 'briefready_meet_prompted_v1'
+
+interface LiveMeet {
+  projectId: string
+  source: 'extension' | 'demo'
+  meetUrl?: string
+  startedAtMs: number
+  coverageBefore: number
+  lines: MeetLine[]
+}
 
 function readClientFormParam(): string | null {
   if (typeof window === 'undefined') return null
@@ -156,7 +173,6 @@ export function App() {
   const [activeRoute, setActiveRoute] = useState<NavRoute>('workspace')
   const [splitPulseKey, setSplitPulseKey] = useState(1)
   const [formPreviewOpen, setFormPreviewOpen] = useState(false)
-  const [connectMeetOpen, setConnectMeetOpen] = useState(false)
   const [signupTutorialDone, setSignupTutorialDone] = useState<boolean>(() => {
     try {
       return localStorage.getItem(STORAGE_SIGNUP_TUTORIAL_KEY) === 'true'
@@ -167,15 +183,24 @@ export function App() {
   const [tutorialActive, setTutorialActive] = useState(false)
   const tutorialSourceRef = useRef<'demo' | 'signup' | 'replay'>('replay')
   const tutorialTimerRef = useRef<number | null>(null)
-  const projectsRef = useRef(projects)
-  const activeIdRef = useRef(activeId)
-
-  useEffect(() => {
-    projectsRef.current = projects
-    activeIdRef.current = activeId
-  }, [projects, activeId])
 
   const activeClientFormId = urlClientFormId ?? previewClientFormId
+
+  // ── Live Meet mode ──
+  const [meetPrompted, setMeetPrompted] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_MEET_PROMPTED_KEY)
+      return saved ? (JSON.parse(saved) as string[]) : []
+    } catch {
+      return []
+    }
+  })
+  const [meetDialogOpen, setMeetDialogOpen] = useState(false)
+  const [meetLive, setMeetLive] = useState<LiveMeet | null>(null)
+  const [meetPanelOpen, setMeetPanelOpen] = useState(true)
+  const [extensionConnected, setExtensionConnected] = useState(false)
+  const [meetSummarySessionId, setMeetSummarySessionId] = useState<string | null>(null)
+  const demoTimersRef = useRef<number[]>([])
 
   // Keep DOM theme synchronized: force Light Theme on Login/Signup, apply chosen theme on workspace & client form link
   useEffect(() => {
@@ -229,54 +254,174 @@ export function App() {
     }
   }, [])
 
-  // Read ?import=... once at load, persist in sessionStorage, and strip it from the URL
-  useEffect(() => {
-    try {
-      const url = new URL(window.location.href)
-      const importedText = url.searchParams.get('import')
-      if (importedText !== null) {
-        const trimmed = importedText.trim()
-        if (trimmed) {
-          sessionStorage.setItem(SESSION_IMPORT_KEY, trimmed)
-        }
-        url.searchParams.delete('import')
-        const nextUrl = `${url.pathname}${url.search}${url.hash}`
-        window.history.replaceState({}, '', nextUrl)
-      }
-    } catch {
-      // ignore invalid URL or unavailable sessionStorage
-    }
-  }, [])
-
-  // Once onboarded, consume any pending imported text into a new active composer project
-  useEffect(() => {
-    if (!profile.onboarded) return
-    try {
-      const pendingImport = sessionStorage.getItem(SESSION_IMPORT_KEY)
-      if (!pendingImport) return
-      sessionStorage.removeItem(SESSION_IMPORT_KEY)
-
-      const fresh = createEmptyComposerProject()
-      const importedId = `${fresh.id}-import`
-      const importedProject: BriefProject = {
-        ...fresh,
-        id: importedId,
-        originalText: pendingImport,
-        shareUrl: buildShareUrl(importedId),
-      }
-      setProjects((prev) => [importedProject, ...prev])
-      setActiveId(importedProject.id)
-      setActiveRoute('workspace')
-    } catch {
-      // ignore unavailable sessionStorage
-    }
-  }, [profile.onboarded])
-
   const activeProject = projects.find((p) => p.id === activeId) ?? projects[0]
 
   const updateActiveProject = (updater: (prev: BriefProject) => BriefProject) => {
     setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? updater(p) : p)))
   }
+
+  // ── Live Meet logic ──
+  const meetProject = meetLive ? projects.find((p) => p.id === meetLive.projectId) ?? null : null
+
+  const meetBoard = useMemo(
+    () =>
+      meetLive && meetProject
+        ? buildMeetBoard(meetLive.lines, meetProject)
+        : { told: [], unclear: [], missing: [], decisions: [], actionItems: [], coveragePct: 0 },
+    [meetLive, meetProject],
+  )
+
+  const addMeetLine = (raw: { id: string; speaker: string; text: string; at: number }) => {
+    setMeetLive((prev) => {
+      if (!prev) return prev
+      const line: MeetLine = {
+        ...raw,
+        role: resolveSpeakerRole(raw.speaker, profile.name),
+      }
+      const exists = prev.lines.some((l) => l.id === line.id)
+      // Captions grow word by word, so the same id can arrive several times: keep the latest text
+      const lines = exists ? prev.lines.map((l) => (l.id === line.id ? line : l)) : [...prev.lines, line]
+      return { ...prev, lines }
+    })
+  }
+
+  const clearDemoTimers = () => {
+    demoTimersRef.current.forEach((t) => window.clearTimeout(t))
+    demoTimersRef.current = []
+  }
+
+  const startMeet = (opts: { source: 'extension' | 'demo'; meetUrl?: string }) => {
+    clearDemoTimers()
+    setMeetLive({
+      projectId: activeProject.id,
+      source: opts.source,
+      meetUrl: opts.meetUrl,
+      startedAtMs: Date.now(),
+      coverageBefore: baselineCoverage(activeProject),
+      lines: [],
+    })
+    setMeetPanelOpen(true)
+    if (opts.source === 'extension') {
+      sendToExtension({
+        type: 'start',
+        projectTitle: activeProject.title,
+        clientName: activeProject.clientName,
+        freelancerName: profile.name,
+      })
+    } else {
+      DEMO_MEET_SCRIPT.forEach((entry, i) => {
+        const t = window.setTimeout(
+          () =>
+            addMeetLine({
+              id: `demo-${i}`,
+              speaker: entry.speaker,
+              text: entry.text,
+              at: Math.round((i + 1) * 6.5),
+            }),
+          1200 + i * 2300,
+        )
+        demoTimersRef.current.push(t)
+      })
+    }
+  }
+
+  const endMeet = () => {
+    if (!meetLive || !meetProject) return
+    clearDemoTimers()
+    if (meetLive.source === 'extension') sendToExtension({ type: 'stop' })
+    if (meetLive.lines.length === 0) {
+      toast.error('No conversation was captured, so there is nothing to summarize')
+      setMeetLive(null)
+      return
+    }
+    const board = buildMeetBoard(meetLive.lines, meetProject)
+    const session: MeetSession = {
+      id: `meet-${Date.now()}`,
+      source: meetLive.source,
+      startedAt: new Date().toLocaleString(),
+      meetUrl: meetLive.meetUrl,
+      lines: meetLive.lines,
+      summary: buildMeetSummary(meetLive.lines, board, meetLive.coverageBefore),
+    }
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === meetLive.projectId
+          ? {
+              ...p,
+              updatedAt: 'Meet summarized',
+              ...applyMeetToProject(p, board),
+              meetSessions: [...(p.meetSessions ?? []), session],
+            }
+          : p,
+      ),
+    )
+    setMeetLive(null)
+    setMeetSummarySessionId(session.id)
+  }
+
+  // Offer the call once per project after the 2nd follow-up round
+  useEffect(() => {
+    if (
+      !profile.onboarded ||
+      activeRoute !== 'workspace' ||
+      tutorialActive ||
+      meetLive ||
+      activeProject?.stage !== 'split-review' ||
+      activeProject.iteration < 2 ||
+      meetPrompted.includes(activeProject.id)
+    )
+      return
+    const projectId = activeProject.id
+    const t = window.setTimeout(() => {
+      setMeetDialogOpen(true)
+      setMeetPrompted((prev) => {
+        const next = [...prev, projectId]
+        try {
+          localStorage.setItem(STORAGE_MEET_PROMPTED_KEY, JSON.stringify(next))
+        } catch {
+          // ignore
+        }
+        return next
+      })
+    }, 700)
+    return () => window.clearTimeout(t)
+  }, [profile.onboarded, activeRoute, tutorialActive, meetLive, activeProject, meetPrompted])
+
+  // Real calls: lines stream in from the Chrome extension
+  useEffect(() => {
+    if (!meetLive || meetLive.source !== 'extension') return
+    const startedAtMs = meetLive.startedAtMs
+    return onExtensionMessage((msg) => {
+      if (msg.type === 'pong') setExtensionConnected(true)
+      if (msg.type === 'line') {
+        setExtensionConnected(true)
+        addMeetLine({ id: msg.id, speaker: msg.speaker, text: msg.text, at: msg.at || Math.round((Date.now() - startedAtMs) / 1000) })
+      }
+      if (msg.type === 'meeting-ended') endMeet()
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meetLive?.source, meetLive?.startedAtMs])
+
+  // Keep the real brief boards in sync with the conversation, line by line
+  useEffect(() => {
+    if (!meetLive || meetLive.lines.length === 0) return
+    const { projectId, lines } = meetLive
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (p.id !== projectId) return p
+        const board = buildMeetBoard(lines, p)
+        return { ...p, updatedAt: 'Live call syncing', ...applyMeetToProject(p, board) }
+      }),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meetLive?.lines])
+
+  // Mirror the board into the Meet-tab side panel
+  useEffect(() => {
+    if (meetLive?.source === 'extension') sendToExtension({ type: 'board', board: meetBoard })
+  }, [meetBoard, meetLive?.source])
+
+  useEffect(() => () => clearDemoTimers(), [])
 
   const startTutorialFromComposer = (source: 'demo' | 'signup' | 'replay' = 'replay') => {
     tutorialSourceRef.current = source
@@ -481,57 +626,6 @@ export function App() {
   const handleSubmitFollowUp = (replyText: string) => {
     applyFollowUpToProject(activeProject.id, replyText)
   }
-
-  const handleMeetingSummary = (projectId: string, summary: MeetingSummary) => {
-    setProjects((prev) =>
-      prev.map((p) => (p.id === projectId ? mergeMeetingSummaryIntoProject(p, summary) : p)),
-    )
-    toast.success('Live Meet summary added', {
-      description: `Added ${summary.newFacts.length} facts and ${summary.newTodos.length} to-dos.`,
-    })
-  }
-
-  // Listen for live Google Meet summaries relayed from the extension bridge (or local mock page)
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return
-      const data = event.data as
-        | { source?: string; type?: string; pairingCode?: string; summary?: unknown }
-        | null
-      if (!data || data.type !== 'CLARIFI_MEETING_SUMMARY') return
-      if (data.source !== 'clarifi-extension' && data.source !== 'clarifi-mock-meet') return
-
-      const summary = normalizeIncomingMeetingSummary(data.summary)
-      if (!summary) return
-
-      const code = typeof data.pairingCode === 'string' ? data.pairingCode.trim() : ''
-      const currentProjects = projectsRef.current
-      let targetProject: BriefProject | undefined
-
-      if (code) {
-        targetProject = currentProjects.find((p) => matchesPairingCode(p.id, code))
-        if (!targetProject) {
-          toast.error('Unmatched Meet pairing code', {
-            description: `No project matches pairing code "${code}".`,
-          })
-          return
-        }
-      } else {
-        targetProject =
-          currentProjects.find((p) => p.id === activeIdRef.current) ?? currentProjects[0]
-      }
-
-      if (!targetProject) return
-      handleMeetingSummary(targetProject.id, summary)
-    }
-
-    window.addEventListener('message', onMessage)
-    window.postMessage(
-      { source: 'clarifi-app', type: 'CLARIFI_APP_READY' },
-      window.location.origin,
-    )
-    return () => window.removeEventListener('message', onMessage)
-  }, [])
 
   const handleSubmitClientForm = (projectId: string, submission: ClientFormSubmission) => {
     setProjects((prev) => {
@@ -761,7 +855,6 @@ export function App() {
                   splitPulseKey={splitPulseKey}
                   onReanalyzeText={handleReanalyzeOriginal}
                   onMoveReviewItem={handleMoveReviewItem}
-                  onOpenConnectMeet={() => setConnectMeetOpen(true)}
                 />
 
                 <EditableDraftSection
@@ -782,11 +875,6 @@ export function App() {
                 <ProjectTrackersSection
                   project={activeProject}
                   onToggleTodo={handleToggleTodo}
-                />
-
-                <MeetingSummariesSection
-                  project={activeProject}
-                  onOpenConnectMeet={() => setConnectMeetOpen(true)}
                 />
               </div>
             )}
@@ -813,12 +901,53 @@ export function App() {
         />
       )}
 
-      {profile.onboarded && activeProject && (
-        <ConnectMeetDialog
-          open={connectMeetOpen}
-          onOpenChange={setConnectMeetOpen}
-          project={activeProject}
-        />
+      {profile.onboarded && activeRoute === 'workspace' && activeProject?.stage === 'split-review' && (
+        <>
+          {(meetLive || activeProject.iteration >= 2 || (activeProject.meetSessions?.length ?? 0) > 0) && (
+            <MeetDock
+              mode={meetLive ? 'live' : (activeProject.meetSessions?.length ?? 0) > 0 ? 'summary' : 'ready'}
+              panelOpen={meetPanelOpen}
+              onClick={() => {
+                if (meetLive) setMeetPanelOpen(true)
+                else if ((activeProject.meetSessions?.length ?? 0) > 0)
+                  setMeetSummarySessionId(activeProject.meetSessions![activeProject.meetSessions!.length - 1].id)
+                else setMeetDialogOpen(true)
+              }}
+            />
+          )}
+          <MeetConnectDialog
+            open={meetDialogOpen}
+            onOpenChange={setMeetDialogOpen}
+            project={activeProject}
+            onStart={startMeet}
+          />
+          <MeetSummaryDialog
+            open={Boolean(meetSummarySessionId)}
+            onOpenChange={(o) => {
+              if (!o) setMeetSummarySessionId(null)
+            }}
+            session={
+              activeProject.meetSessions?.find((m) => m.id === meetSummarySessionId) ?? null
+            }
+            projectTitle={activeProject.title}
+          />
+        </>
+      )}
+
+      {profile.onboarded && activeRoute === 'workspace' && (
+        <AnimatePresence>
+          {meetLive && meetPanelOpen && (
+            <MeetLivePanel
+              key="meet-live"
+              lines={meetLive.lines}
+              board={meetBoard}
+              source={meetLive.source}
+              extensionConnected={extensionConnected}
+              onEnd={endMeet}
+              onMinimize={() => setMeetPanelOpen(false)}
+            />
+          )}
+        </AnimatePresence>
       )}
 
       <ClientResponseDialog

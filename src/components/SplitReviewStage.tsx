@@ -3,13 +3,11 @@ import {
   ArrowLeftRightIcon,
   File01Icon,
   Image01Icon,
-  Link02Icon,
   PencilEdit02Icon,
 } from '@hugeicons/core-free-icons'
 import { motion } from 'motion/react'
 import { useState, type DragEvent, type ReactNode } from 'react'
 
-import { GlassButton } from '@/components/liquid-glass'
 import type { BriefItemStatus, BriefProject, ReviewItem, TextHighlight } from '@/types/brief'
 
 interface SplitReviewStageProps {
@@ -17,7 +15,6 @@ interface SplitReviewStageProps {
   splitPulseKey: number
   onReanalyzeText: (nextText: string) => void
   onMoveReviewItem: (itemId: string, targetStatus: BriefItemStatus) => void
-  onOpenConnectMeet?: () => void
 }
 
 const COLUMNS: {
@@ -136,7 +133,6 @@ export function SplitReviewStage({
   splitPulseKey,
   onReanalyzeText,
   onMoveReviewItem,
-  onOpenConnectMeet,
 }: SplitReviewStageProps) {
   const [activeReviewId, setActiveReviewId] = useState<string | null>(null)
   const [editingOriginal, setEditingOriginal] = useState(false)
@@ -178,17 +174,6 @@ export function SplitReviewStage({
             </span>
           </div>
         </div>
-
-        {onOpenConnectMeet && (
-          <GlassButton
-            size="sm"
-            material="clear"
-            icon={<HugeiconsIcon icon={Link02Icon} />}
-            onClick={onOpenConnectMeet}
-          >
-            Connect Meet
-          </GlassButton>
-        )}
       </div>
 
       {/* SINGLE CLIENT REQUEST BOX ON TOP */}

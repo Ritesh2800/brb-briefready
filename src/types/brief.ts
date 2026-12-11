@@ -153,31 +153,6 @@ export interface ClientFormSubmission {
   answers: ClientQuestionAnswer[]
 }
 
-export interface MeetingSummaryFactInput {
-  category: TrackerCategory
-  label: string
-  detail: string
-  quote?: string
-}
-
-export interface MeetingSummaryTodoInput {
-  category: TrackerCategory
-  task: string
-  severity: 'missing' | 'unclear'
-  priority: 'high' | 'medium' | 'low'
-  linkedQuote?: string
-}
-
-export interface MeetingSummary {
-  id: string
-  createdAt: string
-  source: 'interval' | 'call-end'
-  transcriptCount: number
-  summary: string
-  newFacts: MeetingSummaryFactInput[]
-  newTodos: MeetingSummaryTodoInput[]
-}
-
 export interface BriefProject {
   id: string
   title: string
@@ -198,6 +173,57 @@ export interface BriefProject {
   interactiveQuestions?: InteractiveQuestion[]
   clientSubmission?: ClientFormSubmission
   followUps: FollowUpEntry[]
-  meetingSummaries?: MeetingSummary[]
   shareUrl: string
+  /** Finished live-call sessions (Google Meet) with their generated summaries */
+  meetSessions?: MeetSession[]
+}
+
+/* ───────────── Live Meet (Clarifi side-by-side) ───────────── */
+
+export type MeetSpeakerRole = 'client' | 'freelancer'
+
+export interface MeetLine {
+  id: string
+  speaker: string
+  role: MeetSpeakerRole
+  text: string
+  /** Seconds since the call started */
+  at: number
+}
+
+export interface MeetBoardItem {
+  id: string
+  label: string
+  category: TrackerCategory
+  detail: string
+  quote?: string
+  speaker?: string
+}
+
+export interface MeetBoard {
+  told: MeetBoardItem[]
+  unclear: MeetBoardItem[]
+  missing: MeetBoardItem[]
+  decisions: string[]
+  actionItems: string[]
+  /** 0-100: share of the standard brief topics that have been covered */
+  coveragePct: number
+}
+
+export interface MeetSummary {
+  overview: string
+  durationLabel: string
+  lineCount: number
+  coverageBefore: number
+  coverageAfter: number
+  board: MeetBoard
+}
+
+export interface MeetSession {
+  id: string
+  source: 'extension' | 'demo'
+  startedAt: string
+  meetUrl?: string
+  lines: MeetLine[]
+  summary: MeetSummary
 }
