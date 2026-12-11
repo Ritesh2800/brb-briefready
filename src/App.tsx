@@ -21,6 +21,7 @@ import { ProfileView } from '@/components/ProfileView'
 import { ProjectTrackersSection } from '@/components/ProjectTrackersSection'
 import { ResetPasswordView } from '@/components/ResetPasswordView'
 import { SplitReviewStage } from '@/components/SplitReviewStage'
+import { TasteMatchCard } from '@/components/TasteMatchCard'
 import {
   DEFAULT_PROFILE,
   fetchMe,
@@ -848,6 +849,13 @@ export function App() {
                   onUpdateDraft={(patch) => patchProject(activeProject.id, patch, patch)}
                   onOpenFormPreview={() => handleNavigate('form-preview')}
                   onViewResponse={() => handleViewResponse(activeProject.id)}
+                />
+
+                <TasteMatchCard
+                  key={activeProject.id}
+                  project={activeProject}
+                  theme={theme}
+                  onChangeTheme={handleChangeTheme}
                 />
 
                 <ProjectTrackersSection project={activeProject} onToggleTodo={handleToggleTodo} />

@@ -13,7 +13,7 @@ import { ClarifiBrand, ClarifiHexagon } from '@/components/ClarifiLogo'
 import { CursorGridBackdrop } from '@/components/CursorGridBackdrop'
 import { GlassActionButton, GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { answerText } from '@/lib/questionnaire'
+import { answerText, noteFromAnswer } from '@/lib/questionnaire'
 import { sweepToggleTheme, type ThemeMode } from '@/lib/themeSweep'
 import type { FormSubmissionAnswer, InteractiveQuestion, TrackerCategory } from '@/types/brief'
 
@@ -32,6 +32,15 @@ interface ClientLinkPageProps {
   onChangeTheme: (next: ThemeMode) => void
   /** Sends the answers; rejects with a user-facing message on failure. */
   onSubmit: (payload: { name: string; answers: FormSubmissionAnswer[] }) => Promise<void>
+  /**
+   * Who is filling the form. 'freelancer' is the Taste Match test: the freelancer answers the same
+   * questions as the client would, so the wording around the questions speaks to them instead.
+   */
+  perspective?: 'client' | 'freelancer'
+  /** Earlier answers to start from (e.g. the freelancer updating their perspective). */
+  initialAnswers?: FormSubmissionAnswer[]
+  /** Adds a "Back to brief" button, for when the form is opened over the workspace. */
+  onClose?: () => void
 }
 
 interface DraftAnswerState {
@@ -49,14 +58,45 @@ interface SentAnswer {
 
 const EMPTY_ANSWER: DraftAnswerState = { selectedOptionIds: [], textValue: '' }
 
+/** Turns stored answers back into the form's draft state (option labels -> option ids, plus the note). */
+function draftFromAnswers(
+  questions: InteractiveQuestion[],
+  answers: FormSubmissionAnswer[] | undefined,
+): Record<string, DraftAnswerState> {
+  if (!answers?.length) return {}
+  const byId = new Map(answers.map((a) => [a.questionId, a]))
+  const draft: Record<string, DraftAnswerState> = {}
+  for (const q of questions) {
+    const a = byId.get(q.id)
+    if (!a) continue
+    const choices = a.choices ?? []
+    draft[q.id] = {
+      selectedOptionIds: (q.options ?? []).filter((opt) => choices.includes(opt.label)).map((opt) => opt.id),
+      textValue: noteFromAnswer(a.answer, choices),
+    }
+  }
+  return draft
+}
+
 /** One-question-at-a-time client questionnaire opened from the freelancer's /f/<token> link. */
-export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientLinkPageProps) {
+export function ClientLinkPage({
+  form,
+  theme,
+  onChangeTheme,
+  onSubmit,
+  perspective = 'client',
+  initialAnswers,
+  onClose,
+}: ClientLinkPageProps) {
   const { questions } = form
   const from = form.studioName || form.freelancerName || 'Your freelancer'
+  const isFreelancer = perspective === 'freelancer'
 
   const [step, setStep] = useState(0)
   const [direction, setDirection] = useState<1 | -1>(1)
-  const [answersById, setAnswersById] = useState<Record<string, DraftAnswerState>>({})
+  const [answersById, setAnswersById] = useState<Record<string, DraftAnswerState>>(() =>
+    draftFromAnswers(questions, initialAnswers),
+  )
   const [name, setName] = useState('')
   const [sent, setSent] = useState<SentAnswer[] | null>(null)
   const [actionResetKey, setActionResetKey] = useState(0)
@@ -149,7 +189,7 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
         })),
       })
     } catch (error) {
-      toast.error('Your answers were not sent', {
+      toast.error(isFreelancer ? 'Your perspective was not saved' : 'Your answers were not sent', {
         description: error instanceof Error ? error.message : 'Please try again.',
       })
       throw error
@@ -164,7 +204,22 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
       <CursorGridBackdrop />
 
       <header className="pointer-events-none fixed inset-x-0 top-0 z-30 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-3 sm:px-8 sm:pt-4">
-        <div aria-hidden />
+        {onClose ? (
+          <div className="pointer-events-auto flex min-w-0 items-center">
+            <GlassButton
+              size="sm"
+              material="clear"
+              aria-label="Back to brief"
+              icon={<HugeiconsIcon icon={ArrowLeft02Icon} />}
+              iconPosition="start"
+              onClick={onClose}
+            >
+              <span className="hidden sm:inline">Back to brief</span>
+            </GlassButton>
+          </div>
+        ) : (
+          <div aria-hidden />
+        )}
 
         <div className="pointer-events-auto flex justify-center">
           <ClarifiBrand scrolled={false} expressionKey={step} onClick={() => goToStep(0)} />
@@ -193,16 +248,36 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
               <ClarifiHexagon size={48} bounceUp expressionKey={1} />
               <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                 <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3.5" />
-                Answers sent
+                {isFreelancer ? 'Perspective saved' : 'Answers sent'}
               </span>
               <h1 className="mt-3 text-2xl font-semibold tracking-[-0.025em] text-neutral-950 sm:text-3xl dark:text-white">
-                Thanks! Your answers are on their way.
+                {isFreelancer ? 'Your perspective is saved.' : 'Thanks! Your answers are on their way.'}
               </h1>
-              <p className="mt-2 max-w-md text-sm text-neutral-500 dark:text-neutral-400">
-                {from} will review your {sent.length} answer{sent.length === 1 ? '' : 's'} for{' '}
-                <span className="font-medium text-neutral-800 dark:text-neutral-200">{form.title}</span> and get back to
-                you. Need to change something? Just reply to them directly.
-              </p>
+              {isFreelancer ? (
+                <p className="mt-2 max-w-md text-sm text-neutral-500 dark:text-neutral-400">
+                  Your {sent.length} answer{sent.length === 1 ? '' : 's'} for{' '}
+                  <span className="font-medium text-neutral-800 dark:text-neutral-200">{form.title}</span> will be
+                  compared with {form.clientName || 'your client'}’s answers. You can update them anytime from the brief.
+                </p>
+              ) : (
+                <p className="mt-2 max-w-md text-sm text-neutral-500 dark:text-neutral-400">
+                  {from} will review your {sent.length} answer{sent.length === 1 ? '' : 's'} for{' '}
+                  <span className="font-medium text-neutral-800 dark:text-neutral-200">{form.title}</span> and get back to
+                  you. Need to change something? Just reply to them directly.
+                </p>
+              )}
+              {onClose && (
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  className="mt-5 bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
+                  icon={<HugeiconsIcon icon={ArrowLeft02Icon} />}
+                  iconPosition="start"
+                  onClick={onClose}
+                >
+                  Back to brief
+                </GlassButton>
+              )}
             </div>
 
             <div className="no-scrollbar mt-6 max-h-[42vh] space-y-3 overflow-y-auto px-0.5 py-0.5">
@@ -243,7 +318,7 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                 <div className="flex min-w-0 items-center gap-2">
                   <ClarifiHexagon size={26} expressionKey={step} />
                   <span className="truncate font-mono text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                    {form.title} · From {from}
+                    {form.title} · {isFreelancer ? 'Your perspective' : `From ${from}`}
                   </span>
                 </div>
                 <span className="font-mono text-[11px] font-semibold tabular-nums text-neutral-500 dark:text-neutral-400">
@@ -371,7 +446,7 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                   </div>
                 )}
 
-                {isLastStep && (
+                {isLastStep && !isFreelancer && (
                   <div className="mt-6">
                     <label
                       htmlFor="client-name"
@@ -427,17 +502,17 @@ export function ClientLinkPage({ form, theme, onChangeTheme, onSubmit }: ClientL
                       </GlassButton>
                     ) : (
                       <GlassActionButton
-                        aria-label="Send answers"
+                        aria-label={isFreelancer ? 'Save my perspective' : 'Send answers'}
                         resetKey={actionResetKey}
                         size="md"
                         material="tinted"
                         className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
-                        pendingLabel="Sending answers"
-                        successLabel="Sent"
+                        pendingLabel={isFreelancer ? 'Saving perspective' : 'Sending answers'}
+                        successLabel={isFreelancer ? 'Saved' : 'Sent'}
                         onAction={handleSubmit}
                         onActionError={() => setActionResetKey((k) => k + 1)}
                       >
-                        Send Answers
+                        {isFreelancer ? 'Save My Perspective' : 'Send Answers'}
                       </GlassActionButton>
                     )}
                   </div>
