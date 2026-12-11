@@ -17,6 +17,13 @@ export interface FreelancerProfile {
   services: string[]
   typicalClient: TypicalClient
   tone: DraftTone
+  /** Professional designation from onboarding ('' until answered). */
+  designation: string
+  /** Free-text designation when `designation` is 'Other'. */
+  designationOther: string
+  /** Optional marketplace profile links ('' when not given). */
+  fiverrUrl: string
+  upworkUrl: string
   onboarded: boolean
 }
 

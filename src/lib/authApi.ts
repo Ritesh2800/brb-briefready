@@ -3,6 +3,7 @@
 // so the browser only needs same-origin fetches; no tokens are handled here.
 
 import type { Discipline, DraftTone, FreelancerProfile, TypicalClient } from '@/types/brief'
+import { checkProfileUrl, isDesignation } from '@/lib/professionalProfile'
 
 export type OAuthProvider = 'google' | 'github'
 
@@ -39,6 +40,12 @@ export interface OnboardingAnswers {
   services: string[]
   typicalClient: TypicalClient
   tone: DraftTone
+  /** One of DESIGNATIONS, or '' (accounts onboarded before the question existed). */
+  designation: string
+  designationOther: string
+  /** Optional, validated Fiverr / Upwork profile links ('' when not given). */
+  fiverrUrl: string
+  upworkUrl: string
 }
 
 export const DEFAULT_PROFILE: FreelancerProfile = {
@@ -49,6 +56,10 @@ export const DEFAULT_PROFILE: FreelancerProfile = {
   services: ['Marketing Websites', 'Web / SaaS UI'],
   typicalClient: 'Startups',
   tone: 'Consultative',
+  designation: '',
+  designationOther: '',
+  fiverrUrl: '',
+  upworkUrl: '',
   onboarded: false,
 }
 
@@ -177,12 +188,26 @@ export function toFreelancerProfile(me: MeResponse): FreelancerProfile {
     services: services.length ? services : DEFAULT_PROFILE.services,
     typicalClient: pick(o.typicalClient, CLIENTS, DEFAULT_PROFILE.typicalClient),
     tone: pick(o.tone, TONES, DEFAULT_PROFILE.tone),
+    designation: isDesignation(o.designation) ? o.designation : '',
+    designationOther: o.designation === 'Other' && typeof o.designationOther === 'string' ? o.designationOther : '',
+    fiverrUrl: storedUrl('fiverr', o.fiverrUrl),
+    upworkUrl: storedUrl('upwork', o.upworkUrl),
     onboarded: Boolean(p?.onboarding_completed),
   }
 }
 
-/** Build the PATCH /api/profile body for a UI profile. */
-export function toProfilePatch(profile: FreelancerProfile) {
+/** A stored link, re-checked so a bad value never reaches the UI. */
+function storedUrl(kind: 'fiverr' | 'upwork', value: unknown): string {
+  const checked = checkProfileUrl(kind, value)
+  return checked.ok ? checked.value : ''
+}
+
+/**
+ * Build the PATCH /api/profile body for a UI profile. The whole onboarding object is sent, so
+ * every answer (including designation and profile links) is kept on each save.
+ * `completeOnboarding: false` saves the answers without finishing onboarding.
+ */
+export function toProfilePatch(profile: FreelancerProfile, { completeOnboarding = true } = {}) {
   const fullName = profile.name.trim()
   return {
     ...(fullName ? { full_name: fullName } : {}),
@@ -192,7 +217,11 @@ export function toProfilePatch(profile: FreelancerProfile) {
       services: profile.services,
       typicalClient: profile.typicalClient,
       tone: profile.tone,
+      designation: profile.designation,
+      designationOther: profile.designation === 'Other' ? profile.designationOther.trim() : '',
+      fiverrUrl: profile.fiverrUrl.trim(),
+      upworkUrl: profile.upworkUrl.trim(),
     },
-    onboarding_completed: true,
+    ...(completeOnboarding ? { onboarding_completed: true } : {}),
   }
 }
