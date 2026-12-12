@@ -1,6 +1,7 @@
 import 'server-only'
 
 // Minimal OpenRouter client (OpenAI-compatible chat completions with JSON-schema output).
+// Fallback provider: ASI:One (./asi1.ts) is tried first, see ./ai.ts.
 
 export const DEFAULT_MODEL = 'nvidia/nemotron-3.5-super-vl:free'
 export const DEFAULT_FALLBACK_MODEL = 'nvidia/nemotron-3.5-super-vl'
@@ -109,7 +110,7 @@ export async function chatJson(params: {
 }
 
 /** Parse JSON, tolerating code fences or text around the object. */
-function parseJsonLoose(content: string): unknown {
+export function parseJsonLoose(content: string): unknown {
   const trimmed = content.trim()
   try {
     return JSON.parse(trimmed)
