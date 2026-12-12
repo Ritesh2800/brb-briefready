@@ -12,6 +12,8 @@ Clarifi (formerly *BriefReady*) reads a client's chat or email, shows what they 
 
 No account needed to try it. Paste a client message on the home page or pick one of the samples.
 
+**New in v1.1: the [Clarifi Chrome extension](#chrome-extension).** Select a client's message on any page, right-click and review it in a side panel.
+
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -31,6 +33,7 @@ No account needed to try it. Paste a client message on the home page or pick one
 - [The problem](#the-problem)
 - [How Clarifi solves it](#how-clarifi-solves-it)
 - [Walkthrough](#walkthrough)
+- [Chrome extension](#chrome-extension)
 - [How the analysis works](#how-the-analysis-works)
 - [Tech stack](#tech-stack)
 - [Privacy and AI disclosure](#privacy-and-ai-disclosure)
@@ -138,6 +141,60 @@ Every brief is saved automatically, edits included. The **Brief History** sideba
 
 <img src="docs/screenshots/history.jpg" alt="Brief history sidebar listing saved briefs next to an open review" width="100%" />
 
+## Chrome extension
+
+Client requests rarely arrive in Clarifi. They arrive in Gmail, on Fiverr and Upwork, in Slack or LinkedIn. The Clarifi extension brings the review to wherever the message is: select it, right-click, choose **Send to Clarifi**, and the full review opens in Chrome's side panel next to the page.
+
+<img src="docs/screenshots/extension-side-panel.jpg" alt="A client's email selected on the left, with the Clarifi side panel on the right showing the same message with stated phrases highlighted green and vague phrases amber" width="100%" />
+
+### What you get in the panel
+
+It's the same review the workspace gives, with your freelancer profile and tone: the highlighted message, the Confirmed / Unclear / Missing board, the drafted client message with its questions, the verified brief and the trackers. Every review is saved as a brief in your workspace, and edits you make in the panel (moving cards, editing the draft, ticking off to-dos) are saved to it. **Open in workspace** opens the full brief, and an open workspace tab picks up new briefs from the panel by itself.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/extension-review.jpg" alt="Side panel showing the client's message with stated phrases highlighted green and vague phrases amber" /></td>
+    <td width="33%"><img src="docs/screenshots/extension-board.jpg" alt="Side panel showing Confirmed and Unclear columns, each card quoting the client's own words" /></td>
+    <td width="33%"><img src="docs/screenshots/extension-draft.jpg" alt="Side panel showing the drafted client message with seven numbered questions and a Copy Client Message button" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>What was said and what is vague</sub></td>
+    <td align="center"><sub>Every point quotes the client</sub></td>
+    <td align="center"><sub>A ready-to-send reply</sub></td>
+  </tr>
+</table>
+
+### Install
+
+The extension isn't on the Chrome Web Store yet. Install it from a release:
+
+1. Download **`clarifi-extension.zip`** from the [latest release](../../releases/latest) and unzip it.
+2. Open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the unzipped `clarifi-extension` folder.
+4. Pin Clarifi from the puzzle-piece menu to keep the toolbar button handy.
+
+Keep the folder: Chrome loads the extension from it. Chrome 116 or newer is required.
+
+### Use it
+
+1. Log in at [clarifi-briefready.vercel.app](https://clarifi-briefready.vercel.app/) once. The panel uses that login.
+2. Select a client's message on any page, right-click it and choose **Send to Clarifi**.
+3. The side panel opens and reviews the message. This takes up to a minute.
+
+You can also click the Clarifi toolbar button and paste a message into the panel. If you're logged out, the panel asks you to log in and reviews your selection as soon as you do.
+
+### How it works
+
+```mermaid
+flowchart LR
+    A[Select text,<br/>right-click] --> B[background.js<br/>Send to Clarifi]
+    B --> C[Side panel<br/>embeds /extension]
+    C --> D[POST /api/briefs<br/>+ analyze]
+    D --> E[Review in the panel,<br/>brief in the workspace]
+```
+
+The extension is a small Manifest V3 wrapper in [`chrome-extension/`](chrome-extension/). Its side panel embeds the web app's `/extension` page, which uses your Clarifi login, creates the brief and runs the same analysis pipeline as the workspace. The extension reads a page only when you choose **Send to Clarifi**, and only the text you selected. Details and permissions are in the [extension README](chrome-extension/README.md).
+
 ---
 
 ## How the analysis works
@@ -177,6 +234,7 @@ flowchart LR
 | Validation | **Zod** | Rejects malformed AI output and API input |
 | Data and auth | **Supabase** | Postgres, Google / GitHub / email sign-in, file storage, row-level security |
 | Hosting | **Vercel** | Live deployment from GitHub |
+| Browser extension | **Chrome Manifest V3** | Right-click menu and side panel |
 
 ---
 
@@ -193,9 +251,13 @@ flowchart LR
 
 ## Roadmap
 
+**Shipped**
+
+- [x] **Chrome extension** (v1.1): review a client's message from any page, including Fiverr, Upwork and Gmail, in a side panel.
+
 **Next up**
 
-- [ ] **Chrome extension**: pull client requests straight from platforms like Fiverr.
+- [ ] **Chrome Web Store listing**: one-click install for the extension.
 - [ ] **Alignment analysis**: compare client and freelancer expectations and give an alignment score.
 - [ ] **Real-time meeting assistant**: spot unclear requirements during calls, suggest questions and track what gets resolved.
 
