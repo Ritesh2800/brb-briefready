@@ -1,6 +1,6 @@
 import 'server-only'
 
-import type { GuidedAnswers } from '@/types/brief'
+import { DEFAULT_GUIDED_ANSWERS, type GuidedAnswers } from '@/types/brief'
 
 import { analyzeBrief, type AnalysisAttachment, type AnalyzeOutput } from './analysis/pipeline'
 import { ATTACHMENT_BUCKET, MAX_IMAGE_BYTES_FOR_MODEL } from './attachments'
@@ -81,7 +81,8 @@ export async function computeAnalysis(params: {
     originalText: params.originalText ?? brief.original_text,
     followUps,
     attachments,
-    guided: params.guided ?? (brief.guided_answers as GuidedAnswers),
+    // A brief made without guided answers (e.g. from the Chrome extension) stores {}: fill in the defaults.
+    guided: params.guided ?? { ...DEFAULT_GUIDED_ANSWERS, ...brief.guided_answers },
     profile,
     round,
     previousTodos: brief.stage === 'split-review' ? brief.todo_items : undefined,

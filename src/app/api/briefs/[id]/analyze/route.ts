@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { GuidedAnswersSchema, jsonError, loadBrief, parseUuid, requireUser, toProject } from '@/lib/server/briefs'
 import { computeAnalysis, saveAnalysis } from '@/lib/server/runAnalysis'
+import { DEFAULT_GUIDED_ANSWERS } from '@/types/brief'
 
 // The model call can take a while on free endpoints.
 export const maxDuration = 300
@@ -43,7 +44,8 @@ export async function POST(request: NextRequest, ctx: RouteContext<'/api/briefs/
     title: parsed.data.title || (brief.stage === 'composer' ? 'Untitled Client Brief' : undefined),
     clientName: parsed.data.clientName,
     originalText: parsed.data.originalText,
-    guided: parsed.data.guidedAnswers ?? (brief.guided_answers as z.infer<typeof GuidedAnswersSchema>),
+    // Briefs created without guided answers (e.g. from the Chrome extension) store {}: fill in the defaults.
+    guided: parsed.data.guidedAnswers ?? { ...DEFAULT_GUIDED_ANSWERS, ...brief.guided_answers },
   }
 
   try {
