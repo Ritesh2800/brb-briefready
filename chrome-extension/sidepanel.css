@@ -67,12 +67,6 @@ button {
   color: #fff;
 }
 
-button.secondary {
-  background: transparent;
-  color: #525252;
-  border: 1px solid #d4d4d4;
-}
-
 @media (prefers-color-scheme: dark) {
   html,
   body,
@@ -86,10 +80,4 @@ button.secondary {
   button {
     background: #fafafa;
     color: #0a0a0a;
-  }
-  button.secondary {
-    background: transparent;
-    color: #a3a3a3;
-    border-color: #404040;
-  }
-}
+  }}

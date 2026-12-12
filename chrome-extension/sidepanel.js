@@ -1,30 +1,30 @@
 // Side panel: embeds the Clarifi /extension page and forwards each "Send to Clarifi" selection
 // into it with postMessage. The page itself runs the review and renders the result.
 
-import { getBaseUrl } from './config.js'
+// The Clarifi web app. The manifest's host_permissions must include it so Chrome sends the
+// Clarifi login cookie to the embedded page.
+const APP_URL = 'https://clarifi-briefready.vercel.app'
 
 const READY_TIMEOUT_MS = 20_000
 
 const frame = document.getElementById('clarifi')
 const offline = document.getElementById('offline')
 
-let appOrigin = ''
+const appOrigin = new URL(APP_URL).origin
 let ready = false
 let readyTimer = 0
 
-async function load() {
-  const baseUrl = await getBaseUrl()
-  appOrigin = new URL(baseUrl).origin
+function load() {
   ready = false
   offline.hidden = true
-  document.getElementById('offline-url').textContent = `${baseUrl}/extension`
+  document.getElementById('offline-url').textContent = `${APP_URL}/extension`
 
   clearTimeout(readyTimer)
   readyTimer = setTimeout(() => {
     if (!ready) offline.hidden = false
   }, READY_TIMEOUT_MS)
 
-  frame.src = `${baseUrl}/extension`
+  frame.src = `${APP_URL}/extension`
 }
 
 /** Sends the queued selection, if any, then clears it so reopening the panel doesn't rerun it. */
@@ -65,12 +65,6 @@ chrome.storage.session.onChanged.addListener((changes) => {
   if (changes.pendingSelection?.newValue) void flush()
 })
 
-// Reload when the URL is changed on the Options page.
-chrome.storage.sync.onChanged.addListener((changes) => {
-  if (changes.baseUrl) void load()
-})
+document.getElementById('retry').addEventListener('click', load)
 
-document.getElementById('retry').addEventListener('click', () => void load())
-document.getElementById('options').addEventListener('click', () => chrome.runtime.openOptionsPage())
-
-void load()
+load()
