@@ -222,7 +222,20 @@ export function App() {
       let list = await api.listBriefs()
       if (list.length === 0) list = [await api.createBrief()]
       setProjects(list)
-      setActiveId((current) => (list.some((p) => p.id === current) ? current : list[0].id))
+      // ?brief=<id> (e.g. "Open in workspace" from the Chrome extension) opens that brief.
+      const url = new URL(window.location.href)
+      const linked = url.searchParams.get('brief')
+      if (linked) {
+        url.searchParams.delete('brief')
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+      }
+      setActiveId((current) =>
+        linked && list.some((p) => p.id === linked)
+          ? linked
+          : list.some((p) => p.id === current)
+            ? current
+            : list[0].id,
+      )
       setBriefsStatus('ready')
       return list
     } catch (error) {
@@ -314,16 +327,21 @@ export function App() {
   // ---------------------------------------------------------------------------
 
   const pendingPatches = useRef(new Map<string, { patch: BriefPatch; timer: number }>())
+  /** Briefs whose edits are being sent right now. */
+  const savingIds = useRef(new Set<string>())
 
   const flushPatch = useCallback(async (id: string) => {
     const entry = pendingPatches.current.get(id)
     if (!entry) return
     window.clearTimeout(entry.timer)
     pendingPatches.current.delete(id)
+    savingIds.current.add(id)
     try {
       await api.updateBrief(id, entry.patch)
     } catch (error) {
       toast.error('Could not save your changes', { description: errorMessage(error, 'Please try again.') })
+    } finally {
+      savingIds.current.delete(id)
     }
   }, [])
 
@@ -364,6 +382,75 @@ export function App() {
       window.removeEventListener('pagehide', flushAll)
     }
   }, [])
+
+  // Briefs created or changed elsewhere (the Chrome extension's side panel, another tab) show up
+  // here: checked when the tab comes back into view and every few seconds while it is visible.
+  // Briefs with edits not yet saved here are left alone, so nothing typed locally is overwritten.
+  const activeIdRef = useRef(activeId)
+  useEffect(() => {
+    activeIdRef.current = activeId
+  }, [activeId])
+
+  useEffect(() => {
+    if (!isAuthenticated || briefsStatus !== 'ready') return
+    let stopped = false
+    let running = false
+    /** Last server `updatedAt` seen per brief, starting from the list just loaded. */
+    const seen = new Map(projectsRef.current.map((p) => [p.id, p.updatedAt]))
+    const sync = async (cameBack: boolean) => {
+      if (stopped || running || document.visibilityState !== 'visible') return
+      running = true
+      try {
+        const remote = await api.listBriefSummaries()
+        const localIds = new Set(projectsRef.current.map((p) => p.id))
+        const busy = (id: string) => pendingPatches.current.has(id) || savingIds.current.has(id)
+        const changed = remote.filter(
+          (r) =>
+            !localIds.has(r.id) ||
+            (seen.get(r.id) !== r.updatedAt &&
+              !busy(r.id) &&
+              // While the freelancer is on a brief, only refresh it when they come back to the tab.
+              (cameBack || r.id !== activeIdRef.current)),
+        )
+        for (const r of changed.slice(0, 10)) {
+          if (stopped) return
+          let fresh: BriefProject
+          try {
+            fresh = await api.getBrief(r.id)
+          } catch {
+            continue
+          }
+          if (stopped || busy(fresh.id)) continue
+          seen.set(fresh.id, fresh.updatedAt)
+          const isNew = !projectsRef.current.some((p) => p.id === fresh.id)
+          setProjects((prev) =>
+            prev.some((p) => p.id === fresh.id)
+              ? prev.map((p) => (p.id === fresh.id ? fresh : p))
+              : [fresh, ...prev],
+          )
+          if (isNew && fresh.stage !== 'composer') {
+            toast.info('New brief added', { description: `${fresh.title}: open it from your brief history.` })
+          }
+        }
+      } catch {
+        // Offline or signed out: try again on the next check.
+      } finally {
+        running = false
+      }
+    }
+    const timer = window.setInterval(() => void sync(false), ANSWERS_POLL_MS)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void sync(true)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [isAuthenticated, briefsStatus])
 
   // ---------------------------------------------------------------------------
   // Project helpers
