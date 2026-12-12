@@ -8,7 +8,7 @@
 
 Clarifi (formerly *BriefReady*) reads a client's chat or email, shows what they actually said, what is vague and what is missing, and writes the questions to close the gaps before any work begins.
 
-### [**Open the live app → clarifi-briefready.vercel.app**](https://clarifi-briefready.vercel.app/)
+### [**Open the live app → clarifi.cv**](https://clarifi.cv/)
 
 No account needed to try it. Paste a client message on the home page or pick one of the samples.
 
@@ -20,7 +20,7 @@ No account needed to try it. Paste a client message on the home page or pick one
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Supabase](https://img.shields.io/badge/Supabase-Postgres_%2B_Auth-3FCF8E?logo=supabase&logoColor=white)](https://supabase.com/)
 [![OpenRouter](https://img.shields.io/badge/AI-OpenRouter-6566F1)](https://openrouter.ai/)
-[![Vercel](https://img.shields.io/badge/Hosted_on-Vercel-000000?logo=vercel&logoColor=white)](https://clarifi-briefready.vercel.app/)
+[![Vercel](https://img.shields.io/badge/Hosted_on-Vercel-000000?logo=vercel&logoColor=white)](https://clarifi.cv/)
 
 <img src="docs/screenshots/review-board.jpg" alt="Clarifi review board: the client's original message with stated phrases highlighted green and vague phrases amber, above Confirmed, Unclear and Missing columns" width="100%" />
 
@@ -177,7 +177,7 @@ Keep the folder: Chrome loads the extension from it. Chrome 116 or newer is requ
 
 ### Use it
 
-1. Log in at [clarifi-briefready.vercel.app](https://clarifi-briefready.vercel.app/) once. The panel uses that login.
+1. Log in at [clarifi.cv](https://clarifi.cv/) once. The panel uses that login.
 2. Select a client's message on any page, right-click it and choose **Send to Clarifi**.
 3. The side panel opens and reviews the message. This takes up to a minute.
 
@@ -283,6 +283,6 @@ flowchart LR
 
 <div align="center">
 
-**[clarifi-briefready.vercel.app](https://clarifi-briefready.vercel.app/)** · *Clarify first, build second.*
+**[clarifi.cv](https://clarifi.cv/)** · *Clarify first, build second.*
 
 </div>

@@ -3,7 +3,7 @@
 
 // The Clarifi web app. The manifest's host_permissions must include it so Chrome sends the
 // Clarifi login cookie to the embedded page.
-const APP_URL = 'https://clarifi-briefready.vercel.app'
+const APP_URL = 'https://clarifi.cv'
 
 const READY_TIMEOUT_MS = 20_000
 

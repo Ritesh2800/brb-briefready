@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Clarifi",
   "short_name": "Clarifi",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Select a client's message on any page, right-click and choose \"Send to Clarifi\" to review it in a side panel.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -13,7 +13,7 @@
     "scripting"
   ],
   "host_permissions": [
-    "https://clarifi-briefready.vercel.app/*"
+    "https://clarifi.cv/*"
   ],
   "background": {
     "service_worker": "background.js"

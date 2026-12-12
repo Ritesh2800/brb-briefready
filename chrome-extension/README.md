@@ -2,7 +2,7 @@
 
 Select a client's message on any web page, right-click it and choose **Send to Clarifi**. A side panel opens with the same review the Clarifi workspace gives: the highlighted message, the Confirmed / Unclear / Missing board, the drafted client message and questions, and the trackers.
 
-You need a Clarifi account ([clarifi-briefready.vercel.app](https://clarifi-briefready.vercel.app/)). Every review is saved as a brief in your workspace.
+You need a Clarifi account ([clarifi.cv](https://clarifi.cv/)). Every review is saved as a brief in your workspace.
 
 ## Install
 
@@ -46,13 +46,13 @@ If you're logged out, the panel shows **Log in to Clarifi**, which opens Clarifi
 | `sidePanel` | The Clarifi side panel |
 | `storage` | Hands the selection to the panel (session storage only, cleared when Chrome closes) |
 | `activeTab`, `scripting` | Reads the selected text from the page you right-clicked, keeping its line breaks |
-| `https://clarifi-briefready.vercel.app/*` | Chrome only sends your Clarifi login cookie to the embedded page when the extension has access to the site |
+| `https://clarifi.cv/*` | Chrome only sends your Clarifi login cookie to the embedded page when the extension has access to the site |
 
 The extension reads a page only when you choose **Send to Clarifi** on it, and only the text you selected.
 
 ## Developing against a local server
 
-The panel always loads `https://clarifi-briefready.vercel.app`. To point it at `npm run dev`, change `APP_URL` in `sidepanel.js` to `http://localhost:3000`, add `"http://localhost:3000/*"` to `host_permissions` in `manifest.json`, then reload the extension. Don't commit that change.
+The panel always loads `https://clarifi.cv`. To point it at `npm run dev`, change `APP_URL` in `sidepanel.js` to `http://localhost:3000`, add `"http://localhost:3000/*"` to `host_permissions` in `manifest.json`, then reload the extension. Don't commit that change.
 
 ## Limits
 

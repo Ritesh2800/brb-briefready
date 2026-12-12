@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { SITE_NAME, SITE_URL } from '@/lib/site'
+
 // Minimal OpenRouter client (OpenAI-compatible chat completions with JSON-schema output).
 
 export const DEFAULT_MODEL = 'nvidia/nemotron-3.5-super-vl:free'
@@ -71,8 +73,8 @@ export async function chatJson(params: {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
-        'HTTP-Referer': process.env.NEXT_PUBLIC_SITE_URL || 'https://briefready.vercel.app',
-        'X-Title': 'BriefReady',
+        'HTTP-Referer': SITE_URL,
+        'X-Title': SITE_NAME,
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(params.timeoutMs ?? 120_000),
