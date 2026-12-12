@@ -153,7 +153,21 @@ export interface ClientFormSubmission {
   answers: ClientQuestionAnswer[]
 }
 
+export type MeetingSummaryFactInput = Pick<TrackerFact, 'category' | 'label' | 'detail' | 'quote'>
+export type MeetingSummaryTodoInput = Pick<TrackerTodo, 'category' | 'task' | 'severity' | 'priority' | 'linkedQuote'>
+
+export interface MeetingSummary {
+  id: string
+  createdAt: string
+  source: 'call-end' | 'interval'
+  transcriptCount: number
+  summary: string
+  newFacts: MeetingSummaryFactInput[]
+  newTodos: MeetingSummaryTodoInput[]
+}
+
 export interface BriefProject {
+  meetingSummaries?: MeetingSummary[]
   id: string
   title: string
   clientName: string

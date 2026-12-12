@@ -13,13 +13,17 @@ const FROM_EXTENSION = 'clarifi-meet-extension'
 const FROM_WEB = 'clarifi-web'
 
 export type ExtensionMessage =
+  | { type: 'catalog-request' }
+  | { type: 'choose'; projectId: string; tabId: number; meetUrl: string }
+  | { type: 'open-chat'; projectId: string }
   | { type: 'pong'; version: string }
   | { type: 'line'; id: string; speaker: string; text: string; at: number }
-  | { type: 'meeting-ended' }
+  | { type: 'meeting-ended'; projectId?: string; lines?: { id: string; speaker: string; text: string; at: number }[] }
 
 export type WebMessage =
   | { type: 'ping' }
-  | { type: 'start'; projectTitle: string; clientName: string; freelancerName: string }
+  | { type: 'catalog'; available: boolean; chats: { id: string; title: string }[] }
+  | { type: 'start'; tabId?: number; projectId: string; meetUrl?: string; projectTitle: string; clientName: string; freelancerName: string }
   | { type: 'board'; board: MeetBoard }
   | { type: 'stop' }
 

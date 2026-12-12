@@ -59,15 +59,27 @@ function ItemList({ items }: { items: MeetBoardItem[] }) {
   )
 }
 
+function coverageLabel(summary: MeetSession['summary']) {
+  return summary.coverageBefore === summary.coverageAfter
+    ? `${summary.coverageAfter}% (unchanged)`
+    : `${summary.coverageBefore}% → ${summary.coverageAfter}%`
+}
+
+function overviewText(summary: MeetSession['summary']) {
+  if (summary.coverageBefore !== summary.coverageAfter) return summary.overview
+  return summary.overview.replace(/ moved the brief from (\d+)% to \d+% covered\./,
+    '. No additional brief topics were recognized.')
+}
+
 export function buildSummaryText(session: MeetSession, projectTitle: string): string {
   const { summary } = session
   const b = summary.board
   const list = (items: string[]) => (items.length ? items.map((i) => `- ${i}`).join('\n') : '- None')
   return [
     `Meeting summary · ${projectTitle}`,
-    `${summary.durationLabel} · ${summary.lineCount} lines · coverage ${summary.coverageBefore}% → ${summary.coverageAfter}%`,
+    `${summary.durationLabel} · ${summary.lineCount} lines · coverage ${coverageLabel(summary)}`,
     '',
-    summary.overview,
+    overviewText(summary),
     '',
     'Told / confirmed',
     list(b.told.map((i) => `${i.label}: ${i.detail}`)),
@@ -106,12 +118,12 @@ export function MeetSummaryDialog({ open, onOpenChange, session, projectTitle }:
         <GlassDialogTitle>Summarized Meet · {projectTitle}</GlassDialogTitle>
         <GlassDialogDescription>
           {summary.durationLabel} · {summary.lineCount} lines captured · brief coverage{' '}
-          {summary.coverageBefore}% → {summary.coverageAfter}% · {session.source === 'demo' ? 'Demo call' : 'Google Meet'}
+          {coverageLabel(summary)} · {session.source === 'demo' ? 'Demo call' : 'Google Meet'}
         </GlassDialogDescription>
 
         <div className="no-scrollbar max-h-[56vh] space-y-2.5 overflow-y-auto pr-0.5 text-left">
           <Section title="Overview" tone="neutral">
-            {summary.overview}
+            {overviewText(summary)}
           </Section>
 
           <Section title={`Told & confirmed (${b.told.length})`} tone="emerald">

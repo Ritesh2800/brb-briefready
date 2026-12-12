@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Clarifi for Google Meet",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Runs Clarifi beside your Google Meet call: live transcript, what's told, what's missing, and a summary back in BriefReady.",
   "permissions": [
-    "storage"
+    "storage",
+    "scripting"
   ],
   "host_permissions": [
     "https://meet.google.com/*",

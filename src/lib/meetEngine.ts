@@ -147,14 +147,14 @@ export function resolveSpeakerRole(speaker: string, freelancerName: string): 'cl
   return 'client'
 }
 
-export function buildMeetBoard(lines: MeetLine[], project: Pick<BriefProject, 'todoItems'>): MeetBoard {
+export function buildMeetBoard(lines: MeetLine[], project: Pick<BriefProject, 'todoItems' | 'originalText' | 'confirmedFacts'>): MeetBoard {
   const told: MeetBoardItem[] = []
   const unclear: MeetBoardItem[] = []
   const missing: MeetBoardItem[] = []
   const decisions: string[] = []
   const actionItems: string[] = []
 
-  const toldTopics = new Set<string>()
+  const toldTopics = coveredTopics(project)
 
   TOPICS.forEach((topic) => {
     // latest matching line wins (people correct themselves mid-call)
@@ -261,8 +261,16 @@ export function buildMeetSummary(
 }
 
 /** Coverage of the written brief before any call happened (confirmed facts matched against topics). */
-export function baselineCoverage(project: Pick<BriefProject, 'originalText'>): number {
-  const hit = TOPICS.filter((t) => t.told.test(project.originalText)).length
+function coveredTopics(project: Pick<BriefProject, 'originalText' | 'confirmedFacts'>) {
+  return new Set(TOPICS.filter(topic =>
+    topic.told.test(project.originalText) || project.confirmedFacts.some(fact =>
+      fact.id === `meet-fact-meet-told-${topic.id}` || topic.told.test(fact.detail)
+    )
+  ).map(topic => topic.id))
+}
+
+export function baselineCoverage(project: Pick<BriefProject, 'originalText' | 'confirmedFacts'>): number {
+  const hit = coveredTopics(project).size
   return Math.round((hit / TOPICS.length) * 100)
 }
 
@@ -280,8 +288,8 @@ export function applyMeetToProject(
   const toldTopicIds = new Set(board.told.map((t) => t.id.replace('meet-told-', '')))
   const resolvedTopics = TOPICS.filter((t) => toldTopicIds.has(t.id))
 
-  const baseReview = project.reviewItems.filter((r) => !r.id.startsWith('meet-'))
-  const baseFacts = project.confirmedFacts.filter((f) => !f.id.startsWith('meet-'))
+  const baseReview = project.reviewItems
+  const baseFacts = project.confirmedFacts
 
   // Existing missing/unclear cards that the call answered move to Confirmed
   const promoted = baseReview.map((r) => {
@@ -349,8 +357,8 @@ export function applyMeetToProject(
   )
 
   return {
-    reviewItems: [...promoted, ...newReview],
-    confirmedFacts: [...baseFacts, ...newFacts],
+    reviewItems: [...promoted.filter(r => !newReview.some(n => n.id === r.id)), ...newReview],
+    confirmedFacts: [...baseFacts.filter(f => !newFacts.some(n => n.id === f.id)), ...newFacts],
     todoItems,
   }
 }

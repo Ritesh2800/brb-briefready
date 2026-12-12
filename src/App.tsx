@@ -290,22 +290,22 @@ export function App() {
     demoTimersRef.current = []
   }
 
-  const startMeet = (opts: { source: 'extension' | 'demo'; meetUrl?: string }) => {
+  const startMeet = (opts: { source: 'extension' | 'demo'; meetUrl?: string }, project = activeProject, tabId?: number) => {
     clearDemoTimers()
     setMeetLive({
-      projectId: activeProject.id,
+      projectId: project.id,
       source: opts.source,
       meetUrl: opts.meetUrl,
       startedAtMs: Date.now(),
-      coverageBefore: baselineCoverage(activeProject),
+      coverageBefore: baselineCoverage(project),
       lines: [],
     })
     setMeetPanelOpen(true)
     if (opts.source === 'extension') {
       sendToExtension({
-        type: 'start',
-        projectTitle: activeProject.title,
-        clientName: activeProject.clientName,
+        type: 'start', tabId, projectId: project.id, meetUrl: opts.meetUrl,
+        projectTitle: project.title,
+        clientName: project.clientName,
         freelancerName: profile.name,
       })
     } else {
@@ -325,23 +325,24 @@ export function App() {
     }
   }
 
-  const endMeet = () => {
+  const endMeet = (finalLines?: MeetLine[]) => {
     if (!meetLive || !meetProject) return
     clearDemoTimers()
     if (meetLive.source === 'extension') sendToExtension({ type: 'stop' })
-    if (meetLive.lines.length === 0) {
+    const lines = finalLines ?? meetLive.lines
+    if (lines.length === 0) {
       toast.error('No conversation was captured, so there is nothing to summarize')
       setMeetLive(null)
       return
     }
-    const board = buildMeetBoard(meetLive.lines, meetProject)
+    const board = buildMeetBoard(lines, meetProject)
     const session: MeetSession = {
       id: `meet-${Date.now()}`,
       source: meetLive.source,
-      startedAt: new Date().toLocaleString(),
+      startedAt: new Date(meetLive.startedAtMs).toLocaleString(),
       meetUrl: meetLive.meetUrl,
-      lines: meetLive.lines,
-      summary: buildMeetSummary(meetLive.lines, board, meetLive.coverageBefore),
+      lines,
+      summary: buildMeetSummary(lines, board, meetLive.coverageBefore),
     }
     setProjects((prev) =>
       prev.map((p) =>
@@ -349,6 +350,8 @@ export function App() {
           ? {
               ...p,
               updatedAt: 'Meet summarized',
+              stage: 'split-review',
+              originalText: p.originalText || lines.map(l => l.speaker + ': ' + l.text).join('\n'),
               ...applyMeetToProject(p, board),
               meetSessions: [...(p.meetSessions ?? []), session],
             }
@@ -356,6 +359,8 @@ export function App() {
       ),
     )
     setMeetLive(null)
+    setActiveId(meetLive.projectId)
+    setActiveRoute('workspace')
     setMeetSummarySessionId(session.id)
   }
 
@@ -387,34 +392,50 @@ export function App() {
     return () => window.clearTimeout(t)
   }, [profile.onboarded, activeRoute, tutorialActive, meetLive, activeProject, meetPrompted])
 
-  // Real calls: lines stream in from the Chrome extension
+  const [finishRequested, setFinishRequested] = useState(false)
   useEffect(() => {
-    if (!meetLive || meetLive.source !== 'extension') return
-    const startedAtMs = meetLive.startedAtMs
-    return onExtensionMessage((msg) => {
-      if (msg.type === 'pong') setExtensionConnected(true)
-      if (msg.type === 'line') {
-        setExtensionConnected(true)
-        addMeetLine({ id: msg.id, speaker: msg.speaker, text: msg.text, at: msg.at || Math.round((Date.now() - startedAtMs) / 1000) })
-      }
-      if (msg.type === 'meeting-ended') endMeet()
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meetLive?.source, meetLive?.startedAtMs])
+    if (!finishRequested) return
+    setFinishRequested(false)
+    endMeet()
+  }, [finishRequested])
 
-  // Keep the real brief boards in sync with the conversation, line by line
-  useEffect(() => {
-    if (!meetLive || meetLive.lines.length === 0) return
-    const { projectId, lines } = meetLive
-    setProjects((prev) =>
-      prev.map((p) => {
-        if (p.id !== projectId) return p
-        const board = buildMeetBoard(lines, p)
-        return { ...p, updatedAt: 'Live call syncing', ...applyMeetToProject(p, board) }
-      }),
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meetLive?.lines])
+  const publishCatalog = () => {
+    const available = profile.onboarded && !urlClientFormId
+    sendToExtension({
+      type: 'catalog',
+      available,
+      chats: available ? projects.map(({ id, title }) => ({ id, title })) : [],
+    })
+  }
+  useEffect(publishCatalog, [projects, profile.onboarded, urlClientFormId])
+
+  useEffect(() => onExtensionMessage(msg => {
+    if (msg.type === 'catalog-request') publishCatalog()
+    if (msg.type === 'open-chat' && projects.some(p => p.id === msg.projectId)) {
+      setActiveId(msg.projectId)
+      setActiveRoute('workspace')
+    }
+    if (msg.type === 'choose' && !meetLive && profile.onboarded && !urlClientFormId) {
+      const project = msg.projectId === 'new'
+        ? { ...createEmptyComposerProject(), title: 'Meet brief · ' + new Date().toLocaleDateString() }
+        : projects.find(p => p.id === msg.projectId)
+      if (!project) return
+      if (msg.projectId === 'new') setProjects(prev => [project, ...prev])
+      setActiveId(project.id)
+      setActiveRoute('workspace')
+      startMeet({ source: 'extension', meetUrl: msg.meetUrl }, project, msg.tabId)
+    }
+    if (meetLive?.source !== 'extension') return
+    if (msg.type === 'line') {
+      setExtensionConnected(true)
+      addMeetLine(msg)
+    }
+    if (msg.type === 'meeting-ended' && (!msg.projectId || msg.projectId === meetLive.projectId)) {
+      if (msg.lines?.length) {
+        endMeet(msg.lines.map(line => ({ ...line, role: resolveSpeakerRole(line.speaker, profile.name) })))
+      } else setFinishRequested(true)
+    }
+  }), [projects, profile, meetLive, urlClientFormId])
 
   // Mirror the board into the Meet-tab side panel
   useEffect(() => {
@@ -901,20 +922,17 @@ export function App() {
         />
       )}
 
-      {profile.onboarded && activeRoute === 'workspace' && activeProject?.stage === 'split-review' && (
+      {profile.onboarded && activeRoute === 'workspace' && activeProject && (
         <>
-          {(meetLive || activeProject.iteration >= 2 || (activeProject.meetSessions?.length ?? 0) > 0) && (
             <MeetDock
-              mode={meetLive ? 'live' : (activeProject.meetSessions?.length ?? 0) > 0 ? 'summary' : 'ready'}
+              mode={meetLive ? 'live' : 'ready'}
               panelOpen={meetPanelOpen}
               onClick={() => {
                 if (meetLive) setMeetPanelOpen(true)
-                else if ((activeProject.meetSessions?.length ?? 0) > 0)
-                  setMeetSummarySessionId(activeProject.meetSessions![activeProject.meetSessions!.length - 1].id)
                 else setMeetDialogOpen(true)
               }}
             />
-          )}
+          {activeProject.meetSessions?.length ? <button className="fixed bottom-24 right-4 z-40 rounded-full bg-zinc-800 px-4 py-2 text-white" onClick={() => setMeetSummarySessionId(activeProject.meetSessions![activeProject.meetSessions!.length - 1].id)}>Last Meet summary</button> : null}
           <MeetConnectDialog
             open={meetDialogOpen}
             onOpenChange={setMeetDialogOpen}
@@ -943,7 +961,7 @@ export function App() {
               board={meetBoard}
               source={meetLive.source}
               extensionConnected={extensionConnected}
-              onEnd={endMeet}
+              onEnd={() => endMeet()}
               onMinimize={() => setMeetPanelOpen(false)}
             />
           )}
