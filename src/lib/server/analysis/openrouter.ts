@@ -51,7 +51,9 @@ export async function chatJson(params: {
     ...(models.length > 1 ? { models } : {}),
     messages: params.messages,
     temperature: 0.1,
-    max_tokens: params.maxTokens ?? 6000,
+    // Includes reasoning tokens. Nemotron ignores `effort: 'low'` and can reason for 6k+ tokens
+    // before answering; a lower cap ends the reply with no content or with truncated JSON.
+    max_tokens: params.maxTokens ?? 12000,
     response_format: {
       type: 'json_schema',
       json_schema: { name: params.schemaName, strict: true, schema: params.schema },
