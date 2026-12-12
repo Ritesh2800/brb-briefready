@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/env";
+import { getSupabaseEnv, hasSupabaseEnv } from "@/lib/env";
 
 /**
  * Refreshes the Supabase session cookie on every request so Server Components and
@@ -10,7 +10,12 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/env";
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
-  const supabase = createServerClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  // Without Supabase configured there is no session to refresh; let the request through
+  // so pages that don't need auth (e.g. the home-page demo) still work.
+  if (!hasSupabaseEnv) return response;
+
+  const { url, key } = getSupabaseEnv();
+  const supabase = createServerClient(url, key, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
