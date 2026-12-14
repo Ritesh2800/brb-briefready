@@ -22,6 +22,8 @@ export function analysisSnapshot(result: AnalyzeOutput) {
     draftClosing: result.draftClosing,
     analysisEngine: result.engine,
     analysisMeta: result.meta,
+    // Only set when the brief is being named by the analysis.
+    ...(result.title ? { title: result.title } : {}),
   }
 }
 

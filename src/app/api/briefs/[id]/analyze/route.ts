@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { GuidedAnswersSchema, jsonError, loadBrief, parseUuid, requireUser, toProject } from '@/lib/server/briefs'
 import { streamOrJson } from '@/lib/server/analysisStream'
 import { computeAnalysis, saveAnalysis } from '@/lib/server/runAnalysis'
+import { PLACEHOLDER_TITLES } from '@/lib/briefTitle'
 import { DEFAULT_GUIDED_ANSWERS } from '@/types/brief'
 
 // The model call can take a while on free endpoints.
@@ -15,6 +16,8 @@ const AnalyzeBody = z
     clientName: z.string().trim().max(200).optional(),
     originalText: z.string().trim().min(1, 'Paste the client request first').max(20000),
     guidedAnswers: GuidedAnswersSchema.optional(),
+    /** Name the brief from the request; `title` is only kept if no name can be made. */
+    autoTitle: z.boolean().optional(),
   })
   .strict()
 
@@ -41,8 +44,12 @@ export async function POST(request: NextRequest, ctx: RouteContext<'/api/briefs/
   if (!brief) return jsonError(404, 'not_found')
 
   const round = Math.min(2, Math.max(0, brief.iteration)) as 0 | 1 | 2
+  // Name the brief when the freelancer left the title blank (or it is still a placeholder).
+  const wantTitle =
+    parsed.data.autoTitle === true ||
+    (!parsed.data.title && (brief.stage === 'composer' || PLACEHOLDER_TITLES.includes(brief.title)))
   const fields = {
-    title: parsed.data.title || (brief.stage === 'composer' ? 'Untitled Client Brief' : undefined),
+    title: parsed.data.title || undefined,
     clientName: parsed.data.clientName,
     originalText: parsed.data.originalText,
     // Briefs created without guided answers (e.g. from the Chrome extension) store {}: fill in the defaults.
@@ -59,8 +66,9 @@ export async function POST(request: NextRequest, ctx: RouteContext<'/api/briefs/
         originalText: fields.originalText,
         guided: fields.guided,
         onPartial,
+        wantTitle,
       })
-      await saveAnalysis(auth.supabase, id, round, result, fields)
+      await saveAnalysis(auth.supabase, id, round, result, wantTitle && result.title ? { ...fields, title: result.title } : fields)
     } catch (error) {
       console.error('[api/briefs/:id/analyze] failed:', error)
       return jsonError(500, 'analysis_failed', 'Could not analyse this brief. Please try again.')

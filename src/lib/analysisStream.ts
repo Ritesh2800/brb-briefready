@@ -16,7 +16,10 @@ export type AnalysisFields = Pick<
   | 'draftClosing'
   | 'analysisEngine'
   | 'analysisMeta'
->
+> & {
+  /** A name for the brief, when the analysis is naming it (the title was left blank). */
+  title?: string
+}
 
 export type OnPartialAnalysis = (analysis: AnalysisFields) => void
 
