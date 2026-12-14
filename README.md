@@ -12,7 +12,7 @@ Clarifi (formerly *BriefReady*) reads a client's chat or email, shows what they 
 
 No account needed to try it. Paste a client message on the home page or pick one of the samples.
 
-**New in v1.1: the [Clarifi Chrome extension](#chrome-extension).** Select a client's message on any page, right-click and review it in a side panel.
+**New in v1.12:** reviews that [stream in live](#4-review-what-was-said-what-is-vague-and-what-is-missing), [Google Meet mode](#google-meet-mode) in the Chrome extension, [Taste Match](#9-check-you-and-your-client-agree-taste-match) and briefs that [name themselves](#3-paste-the-clients-request). See [what's new](#whats-new).
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)](https://react.dev/)
@@ -23,7 +23,9 @@ No account needed to try it. Paste a client message on the home page or pick one
 [![OpenRouter](https://img.shields.io/badge/AI_fallback-OpenRouter-6566F1)](https://openrouter.ai/)
 [![Vercel](https://img.shields.io/badge/Hosted_on-Vercel-000000?logo=vercel&logoColor=white)](https://clarifi-briefready.vercel.app/)
 
-<img src="docs/screenshots/review-board.jpg" alt="Clarifi review board: the client's original message with stated phrases highlighted green and vague phrases amber, above Confirmed, Unclear and Missing columns" width="100%" />
+<a href="https://github.com/Ritesh2800/brb-briefready/releases/download/v1.12.0/clarifi-explainer.mp4"><img src="docs/media/clarifi-teaser.gif" alt="Clarifi in motion: a vague client message, the Clarifi logo, then the live AI review highlighting stated phrases green and vague ones amber" width="100%" /></a>
+
+**[▶ Watch the 90-second tour (MP4)](https://github.com/Ritesh2800/brb-briefready/releases/download/v1.12.0/clarifi-explainer.mp4)**
 
 </div>
 
@@ -31,6 +33,7 @@ No account needed to try it. Paste a client message on the home page or pick one
 
 ## Contents
 
+- [What's new](#whats-new)
 - [The problem](#the-problem)
 - [How Clarifi solves it](#how-clarifi-solves-it)
 - [Walkthrough](#walkthrough)
@@ -40,6 +43,27 @@ No account needed to try it. Paste a client message on the home page or pick one
 - [Privacy and AI disclosure](#privacy-and-ai-disclosure)
 - [Roadmap](#roadmap)
 - [Team Glitch](#team-glitch)
+
+---
+
+## What's new
+
+v1.12.0 is the production release of the web app at [clarifi.cv](https://clarifi.cv/) and of the Chrome extension ([download](../../releases/latest)).
+
+| Version | What changed |
+| --- | --- |
+| **v1.12** | Production Chrome extension 1.12.0, this README and the [90-second tour](https://github.com/Ritesh2800/brb-briefready/releases/download/v1.12.0/clarifi-explainer.mp4) |
+| **v1.11** | Untitled briefs [name themselves](#3-paste-the-clients-request) from the client's request; Clarifi mascot favicon |
+| **v1.10** | Quicker row menu in the brief history; deleting a brief is one click |
+| **v1.9** | Project History as a date-sorted list; a diagonal light/dark theme beam |
+| **v1.8** | Hopping mascot loader; plainer sign-in and a smoother first run |
+| **v1.7** | Drag cards to [reorder the client message](#4-review-what-was-said-what-is-vague-and-what-is-missing): questions follow the board |
+| **v1.6** | [Google Meet mode](#google-meet-mode) moves into the extension's side panel: a live board while you talk |
+| **v1.5** | Google Meet mode: turn a call with the client into a brief |
+| **v1.4** | [Taste Match](#9-check-you-and-your-client-agree-taste-match) and Fiverr / Upwork profile links in onboarding |
+| **v1.3** | AI reviews stream in card by card, first cards in about a second |
+| **v1.2** | ASI:One as the main AI model, OpenRouter as fallback |
+| **v1.1** | [Chrome extension](#chrome-extension): review a message from any page in a side panel |
 
 ---
 
@@ -84,11 +108,13 @@ The home page is a live demo. Paste any client message, or tap one of the three 
 
 ### 2. Sign up and tell Clarifi how you work
 
-Sign up with Google, GitHub or email. A short onboarding asks for your discipline, the services you offer, your typical clients and the tone you write in. Clarifi uses this to choose which scope decisions matter for you (page count, platform, brand formats and so on) and to write your follow-up messages in your voice.
+Sign up with Google, GitHub or email. A short onboarding asks for your designation and discipline, the services you offer, your typical clients and the tone you write in, and then, optionally, your Fiverr and Upwork profile links. Clarifi uses this to choose which scope decisions matter for you (page count, platform, brand formats and so on) and to write your follow-up messages in your voice.
 
 ### 3. Paste the client's request
 
 Start a **New Client Brief**, add the project and client name, and paste the client's email or message. You can attach PDFs, Word files, text files or images; Clarifi reads their text and passes images to a vision model as context. The **Guided questions** button records your defaults for pricing model, who provides the content and the number of revision rounds.
+
+No need to think of a title: leave it blank and the brief names itself. It gets a name from the client's words the moment you analyse it, then the AI's name (for example *Bakery Website Redesign*) a second later. A title you type yourself is never changed.
 
 <img src="docs/screenshots/new-brief.jpg" alt="New brief composer with project and client fields, attachment and guided-question buttons, and the brief history sidebar" width="100%" />
 
@@ -100,7 +126,9 @@ The original message stays on screen with every phrase the review relies on high
 - **Unclear**: mentioned, but vague ("modern", "simple and clean", "ASAP").
 - **Missing**: a decision the project needs that the client never mentioned (deadline, budget, who provides content and so on).
 
-If you disagree with the AI, drag a card to another column. The draft and checklist update to match.
+The review streams in while the AI writes it ("AI is writing the review…"): the first cards appear in about a second, the full board in a few seconds, and every card's quote is checked before it is shown.
+
+If you disagree with the AI, drag a card to another column, or drag it up or down within a column. The draft message, questions and checklist update to match, and the questions follow the order of the board.
 
 <img src="docs/screenshots/review-board.jpg" alt="Review board showing highlighted client message and Confirmed, Unclear and Missing columns with quoted evidence" width="100%" />
 
@@ -132,13 +160,17 @@ Instead of a wall of questions, send the client a link. They don't need an accou
 
 <img src="docs/screenshots/client-form.jpg" alt="Client questionnaire showing question 1 of 8 with multiple-choice timeline options and a progress bar" width="100%" />
 
-### 9. Apply the answers and repeat
+### 9. Check you and your client agree (Taste Match)
+
+**Taste Match** asks *How aligned are you?* Click **Fill Your Perspective** and answer the same questionnaire your client gets, the way you think they will. Once the client has answered too, Clarifi compares the two and gives an **alignment score**, so you spot a mismatch in expectations before you quote. Your answers are kept in your browser.
+
+### 10. Apply the answers and repeat
 
 Paste the client's reply with **Update with Reply**, or apply their form answers. Clarifi re-runs the review with the new details: settled points move to Confirmed and the remaining gaps get a fresh set of questions. Each brief supports **two follow-up rounds**, ending with a final checklist of confirmed requirements and any points still unresolved.
 
-### 10. Pick up where you left off
+### 11. Pick up where you left off
 
-Every brief is saved automatically, edits included. The **Brief History** sidebar lists all your briefs with their client and round, and you can search, reopen, duplicate or delete them.
+Every brief is saved automatically, edits included. The **Brief History** sidebar lists all your briefs with their client and round, and you can search, reopen, rename, duplicate or delete them from each row's menu. **Project History** shows every brief as a list, newest first, under date headings. Clarifi works in light or dark mode.
 
 <img src="docs/screenshots/history.jpg" alt="Brief history sidebar listing saved briefs next to an open review" width="100%" />
 
@@ -150,7 +182,7 @@ Client requests rarely arrive in Clarifi. They arrive in Gmail, on Fiverr and Up
 
 ### What you get in the panel
 
-It's the same review the workspace gives, with your freelancer profile and tone: the highlighted message, the Confirmed / Unclear / Missing board, the drafted client message with its questions, the verified brief and the trackers. Every review is saved as a brief in your workspace, and edits you make in the panel (moving cards, editing the draft, ticking off to-dos) are saved to it. **Open in workspace** opens the full brief, and an open workspace tab picks up new briefs from the panel by itself.
+It's the same review the workspace gives, with your freelancer profile and tone: the highlighted message, the Confirmed / Unclear / Missing board, the drafted client message with its questions, the verified brief and the trackers. Every review is saved as a brief in your workspace, named after the project, and edits you make in the panel (moving cards, editing the draft, ticking off to-dos) are saved to it. **Open in workspace** opens the full brief, and an open workspace tab picks up new briefs from the panel by itself.
 
 <table>
   <tr>
@@ -167,14 +199,14 @@ It's the same review the workspace gives, with your freelancer profile and tone:
 
 ### Install
 
-The extension isn't on the Chrome Web Store yet. Install it from a release:
+The extension isn't on the Chrome Web Store yet. Install it from a release (the current version is **1.12.0**):
 
 1. Download **`clarifi-extension.zip`** from the [latest release](../../releases/latest) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose the unzipped `clarifi-extension` folder.
 4. Pin Clarifi from the puzzle-piece menu to keep the toolbar button handy.
 
-Keep the folder: Chrome loads the extension from it. Chrome 116 or newer is required.
+Keep the folder: Chrome loads the extension from it. Chrome 116 or newer is required. To update, replace the folder's contents with the new release and click the reload icon on Clarifi's card in `chrome://extensions`.
 
 ### Use it
 
@@ -229,7 +261,8 @@ flowchart LR
 2. **Scope checklist.** Based on the freelancer's services, Clarifi builds the list of decisions the project needs: deliverables, deadline, budget, content ownership, revisions and sign-off, platform and so on.
 3. **AI review.** ASI:One (falling back to a model on OpenRouter) reads the message and returns strictly typed JSON. It sorts each point into Confirmed or Unclear with a verbatim quote, and resolves every checklist item. [Zod](https://zod.dev/) rejects any malformed output.
 4. **Quote verification.** The server checks each quote against the client's text. Anything it can't find is discarded, and any checklist item without a verified quote becomes **Missing / To be confirmed**.
-5. **Fallback.** If the AI is unavailable, the same pipeline runs on rules alone, and the interface says so.
+5. **Streaming.** The answer streams back as it is written. Each finished card is verified and sent to the browser straight away (as NDJSON), so the board fills in live. When the title is blank, the brief's name comes first.
+6. **Fallback.** If the AI is unavailable, the same pipeline runs on rules alone, and the interface says so.
 
 ---
 
@@ -265,12 +298,14 @@ flowchart LR
 **Shipped**
 
 - [x] **Chrome extension** (v1.1): review a client's message from any page, including Fiverr, Upwork and Gmail, in a side panel.
-- [x] **Google Meet mode** (v1.5): Clarifi listens to a call with the client, sorts what's told, unclear and missing as you talk, and updates the brief when it ends.
+- [x] **Live-streamed reviews** (v1.3): the board fills in card by card as the AI writes.
+- [x] **Taste Match** (v1.4): compare the client's answers with your own and see how well they line up.
+- [x] **Google Meet mode** (v1.5, side panel in v1.6): Clarifi listens to a call with the client, sorts what's told, unclear and missing as you talk, and updates the brief when it ends.
+- [x] **Self-naming briefs** (v1.11): untitled briefs are named from the client's request.
 
 **Next up**
 
 - [ ] **Chrome Web Store listing**: one-click install for the extension.
-- [ ] **Alignment analysis**: compare client and freelancer expectations and give an alignment score.
 
 **Longer term**
 
