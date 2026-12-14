@@ -186,13 +186,13 @@ You can also click the Clarifi toolbar button and paste a message into the panel
 
 ### Google Meet mode
 
-When the written follow-ups run out, talk it through. The same extension lets Clarifi listen to a Google Meet call with your client:
+When the written follow-ups run out, talk it through. In a Google Meet call, click the Clarifi toolbar icon: the side panel turns into a **live board** and fills in as you talk.
 
-1. Keep your Clarifi workspace open in a tab. Click **Connect Meet** on a brief (Clarifi offers it by itself once both follow-up rounds are used), or join a Meet and answer **Transcribe this Meet with Clarifi?** with the brief to save the call to.
-2. Clarifi turns on Meet's captions and sorts what is said into **What's told**, **Unclear** and **What's missing** as you talk, both beside the brief and in a small panel inside Meet.
-3. End the call (or just leave the meeting). On an analysed brief, the review cards the call answered move to Confirmed, with their questions and to-dos, and what stayed vague or never came up is added. On a new brief, the transcript gets the full AI review. A **Summarized Meet** window shows the overview, decisions, action items and the transcript.
+- **Confirmed**: what was said, with the quote and who said it.
+- **Unclear**: mentioned, but vague ("around", "soon", "modern").
+- **Missing**: topics that haven't come up yet, with the question to ask.
 
-No client to call? **Connect Meet → Demo meeting** plays a scripted call through the same flow.
+When the call ends (click **End call**, or leave the meeting), save it as a new brief with the full AI review, or add it to an existing brief, whose cards the call answered move to Confirmed. On every other tab the panel stays the normal Send to Clarifi panel.
 
 ### How it works
 

@@ -134,8 +134,13 @@ const MAX_UNCLEAR = 8
 /** Review cards created from a call all start with this, so a later call can replace them. */
 const MEET_REVIEW_PREFIX = 'meet-rev-'
 
+type BoardSource = Pick<BriefProject, 'todoItems' | 'originalText' | 'confirmedFacts'>
+
 /** Longest transcript sent to the AI review (the analyze route accepts 20 000 characters). */
 const TRANSCRIPT_MAX = 19_500
+
+/** What a call is compared against when it isn't tied to a brief yet. */
+export const NO_BRIEF: BoardSource = { todoItems: [], originalText: '', confirmedFacts: [] }
 
 export const EMPTY_MEET_BOARD: MeetBoard = {
   told: [],
@@ -169,7 +174,6 @@ export function resolveSpeakerRole(speaker: string, freelancerName: string): 'cl
   return 'client'
 }
 
-type BoardSource = Pick<BriefProject, 'todoItems' | 'originalText' | 'confirmedFacts'>
 
 export function buildMeetBoard(lines: MeetLine[], project: BoardSource): MeetBoard {
   const told: MeetBoardItem[] = []
@@ -420,21 +424,3 @@ export function transcriptText(lines: MeetLine[]): string {
   const text = lines.map((l) => `${l.speaker}: ${l.text.replace(/\s+/g, ' ').trim()}`).join('\n')
   return text.length > TRANSCRIPT_MAX ? text.slice(0, TRANSCRIPT_MAX) : text
 }
-
-/** Scripted call used by "Demo meeting" so the feature can be shown without a real Meet. */
-export const DEMO_MEET_SCRIPT: { speaker: string; text: string }[] = [
-  { speaker: 'You', text: 'Thanks for hopping on. I read your written reply, so let me confirm a few things.' },
-  { speaker: 'Client', text: 'Sure. We want the new site to feel modern and clean, something like what Notion does.' },
-  { speaker: 'You', text: 'Got it. How many pages are we talking about?' },
-  { speaker: 'Client', text: 'Five pages: home page, about page, pricing page, a blog and a contact page.' },
-  { speaker: 'You', text: 'And what is the budget you have in mind?' },
-  { speaker: 'Client', text: 'Our budget is around $3,000 for the whole thing.' },
-  { speaker: 'You', text: 'Okay. Do you have a hard deadline?' },
-  { speaker: 'Client', text: 'We need it live by March 15th, we have a product launch that week.' },
-  { speaker: 'You', text: 'I can include two rounds of revisions in that price. Sounds good?' },
-  { speaker: 'Client', text: 'Two rounds of revisions works. Agreed. We already have a logo and brand colours in Figma.' },
-  { speaker: 'You', text: 'Perfect. Who will write the copy for the pages?' },
-  { speaker: 'Client', text: 'I will send the copy for the home page soon, the rest we will see.' },
-  { speaker: 'You', text: "I'll send over a proposal with the milestone plan by tomorrow." },
-  { speaker: 'Client', text: 'Great, my co-founder will do the final approval on the designs.' },
-]
