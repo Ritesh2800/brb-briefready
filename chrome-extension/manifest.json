@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Clarifi",
   "short_name": "Clarifi",
-  "version": "1.3.0",
+  "version": "1.12.0",
   "description": "Review a client's message with \"Send to Clarifi\", or open Clarifi in a Google Meet call to see what's confirmed, unclear and missing as you talk.",
   "minimum_chrome_version": "116",
   "permissions": [
