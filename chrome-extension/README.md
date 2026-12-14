@@ -36,22 +36,14 @@ If you're logged out, the panel shows **Log in to Clarifi**, which opens Clarifi
 
 ## Meet
 
-Keep your Clarifi workspace open in a tab (signed in) for the whole call. Put it on a second screen or beside the Meet window to watch the boards fill in.
+1. Join a Google Meet call.
+2. Click the Clarifi toolbar icon. In a Meet call the side panel opens as **Live call** and starts listening: Clarifi turns on Meet's captions and the toolbar icon shows a red **LIVE** badge.
+3. As people talk, the panel fills in three columns: **Confirmed** (said on the call, with the quote and who said it), **Unclear** (mentioned, but vague) and **Missing** (not mentioned yet, with the question to ask). A coverage bar, decisions, action items and the transcript sit around them.
+4. Click **End call** in the panel, or just leave the meeting. The panel shows a short summary and saves the call:
+   - **Review as a new brief**: the transcript becomes a brief's client message and gets the full AI review, shown in the panel like a Send to Clarifi review.
+   - **Or add it to a brief**: the call goes into an analysed brief. Review cards it answered move to Confirmed (their questions and to-dos follow), what was told, stayed vague or never came up is added, and answered to-dos are ticked off.
 
-Start a call from either side:
-
-- **From Clarifi:** click **Connect Meet** (bottom right of a brief), optionally paste the Meet link, and click **Connect Meet**. Meet opens in a new tab. Clarifi also offers this by itself once a brief has used both written follow-up rounds.
-- **From Meet:** join a meeting. A Clarifi card asks **Transcribe this Meet with Clarifi?** Choose **Yes, transcribe**, pick the brief to save the call to (or **A new brief**) and **Start transcribing**.
-
-During the call, Clarifi turns on Meet's captions and shows a small panel in the Meet tab with the latest transcript and the three boards. The workspace shows the same as a live panel beside the brief.
-
-Click **End call & summarize** in Clarifi, or just leave the meeting. Then:
-
-- On an analysed brief, review cards the call answered move to Confirmed (their questions and to-dos follow), each topic told gets a Confirmed card and a fact in the trackers, vague wording becomes Unclear cards and topics that never came up become Missing cards.
-- On a new or draft brief, the transcript becomes the client's message and gets the full AI review.
-- The **Summarized Meet** window opens: overview, told, decisions, action items, still unclear, still missing and the full transcript, with **Copy summary**. **Call summary** (bottom right) reopens it later. Call summaries are kept in this browser.
-
-No extension, or no client to call? **Connect Meet → Demo meeting** plays a scripted call through the same flow.
+You can close the panel during the call: Clarifi keeps listening (the **LIVE** badge stays) and the panel picks up where it was when you open it again. On other tabs the panel is the normal Send to Clarifi panel. The live board works signed out; saving the call needs your Clarifi account.
 
 Captions must be in a language Meet supports. Meet's markup changes now and then; everything that depends on it is in the `SELECTORS` block at the top of `meet.js`.
 
@@ -66,10 +58,10 @@ Captions must be in a language Meet supports. Meet's markup changes now and then
 
 ### Meet
 
-- `meet.js` runs on `meet.google.com`. In a meeting room it offers to transcribe, turns on captions, reads them and sends each line to `background.js`. Its panel shows what the workspace sends back.
-- `site.js` runs on the Clarifi site (top frame only). It relays `window.postMessage` between the workspace page and `background.js`. The protocol is in `src/lib/meetBridge.ts`.
-- `background.js` pairs one workspace tab with one Meet tab and keeps the transcript in `chrome.storage.session` until the call ends, so nothing is lost while the workspace tab is in the background. The call ends when you end it in Clarifi, leave the meeting, or close either tab.
-- The workspace (`src/components/MeetMode.tsx`, `src/lib/meetEngine.ts`) works out the boards, the summary and the brief update. Nothing about the call is sent anywhere until it ends, and then only the brief update (and, for a draft brief, the transcript for its AI review).
+- In a Meet call (`meet.google.com/abc-defg-hij`), `background.js` gives that tab its own side panel, `meetpanel.html`. It runs the same `sidepanel.js`, which loads `/extension?mode=meet`.
+- Opening it starts the capture: `background.js` tells `meet.js` (on `meet.google.com`) to turn on captions. `meet.js` reads each caption line and sends it to `background.js`, which keeps the call and its lines in `chrome.storage.session` per tab.
+- `sidepanel.js` forwards the call to the page whenever it changes. The page (`src/components/MeetCallPanel.tsx`, `src/lib/meetEngine.ts`) works out the board as you talk. Nothing about the call leaves your browser until you save it.
+- The call ends when you click **End call**, leave the meeting or close the tab. A finished call stays in that tab's panel until you save it, start a new call or join another meeting.
 
 ### Permissions
 
@@ -79,14 +71,14 @@ Captions must be in a language Meet supports. Meet's markup changes now and then
 | `sidePanel` | The Clarifi side panel |
 | `storage` | Hands the selection to the panel (session storage only, cleared when Chrome closes) |
 | `activeTab`, `scripting` | Reads the selected text from the page you right-clicked, keeping its line breaks |
-| `https://clarifi.cv/*` | Chrome only sends your Clarifi login cookie to the embedded page when the extension has access to the site. Meet mode also uses it to talk to your open workspace tab |
-| `https://meet.google.com/*` | Meet mode: turns on captions and reads them, only after you choose to transcribe a call |
+| `https://clarifi.cv/*` | Chrome only sends your Clarifi login cookie to the embedded page when the extension has access to the site |
+| `https://meet.google.com/*` | Meet mode: gives a call its side panel, then turns on captions and reads them while that panel is listening |
 
-The extension reads a page only when you choose **Send to Clarifi** on it, and only the text you selected. In Meet it reads captions only during a call you chose to transcribe.
+The extension reads a page only when you choose **Send to Clarifi** on it, and only the text you selected. In Meet it reads captions only after you open Clarifi's panel in that call, until the call ends.
 
 ## Developing against a local server
 
-The extension always talks to `https://clarifi.cv`. To point it at `npm run dev`, use `http://localhost:3000` instead in `APP_URL` (`sidepanel.js`), `APP_ORIGIN` (`background.js`), and in `manifest.json` both `host_permissions` and the `site.js` content script's `matches`. Then reload the extension. Don't commit that change.
+The extension always talks to `https://clarifi.cv`. To point it at `npm run dev`, use `http://localhost:3000` instead in `APP_URL` (`sidepanel.js`) and in `host_permissions` (`manifest.json`). Then reload the extension. Don't commit that change.
 
 ## Limits
 

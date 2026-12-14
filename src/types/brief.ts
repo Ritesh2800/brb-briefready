@@ -265,14 +265,3 @@ export interface MeetSummary {
   coverageAfter: number
   board: MeetBoard
 }
-
-/** A finished call, kept with its transcript and summary. */
-export interface MeetSession {
-  id: string
-  source: 'extension' | 'demo'
-  /** ISO timestamp */
-  startedAt: string
-  meetUrl?: string
-  lines: MeetLine[]
-  summary: MeetSummary
-}

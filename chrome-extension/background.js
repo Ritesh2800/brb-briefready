@@ -1,12 +1,9 @@
-// Clarifi extension service worker. Two modes:
+// Clarifi extension service worker. Two modes, both shown in Chrome's side panel:
 //  1. Send to Clarifi: the right-click item hands the selected text to the side panel through
 //     chrome.storage.session (sidepanel.js forwards it to the embedded /extension page).
-//  2. Meet: routes a live call between one Clarifi workspace tab (site.js) and one Google Meet
-//     tab (meet.js). Caption lines go Meet -> workspace, the Told / Unclear / Missing boards go
-//     workspace -> Meet. The message protocol is described in src/lib/meetBridge.ts.
-
-// The Clarifi web app. Keep in sync with APP_URL in sidepanel.js and the manifest.
-const APP_ORIGIN = 'https://clarifi.cv'
+//  2. Meet: a Google Meet call gets its own side panel (meetpanel.html). Opening it starts the
+//     capture: meet.js turns on Meet's captions and sends each line here, the lines are kept in
+//     chrome.storage.session, and the panel shows them as the live Confirmed / Unclear / Missing board.
 
 // ---------------------------------------------------------------------------
 // Mode 1: Send to Clarifi
@@ -67,142 +64,113 @@ async function queueSelection(info, tab) {
 // ---------------------------------------------------------------------------
 // Mode 2: Meet
 // ---------------------------------------------------------------------------
-// chrome.storage.session keys: meetSession (the running call), meetResult (the last finished
-// call, for "Go to chat"), meetCaption:<captureId>:<lineId> (the transcript, kept here so nothing
-// is lost while the Clarifi tab is in the background).
+// chrome.storage.session keys, per Meet tab:
+//   meet:<tabId>               { status: 'live' | 'ended', startedAt, meetUrl }
+//   meetLine:<tabId>:<lineId>  { id, speaker, text, at }  (caption revisions overwrite their line)
 
 const storage = chrome.storage.session
-const CAPTION_PREFIX = 'meetCaption:'
-const post = (tabId, to, payload) => chrome.tabs.sendMessage(tabId, { ...payload, to }).catch(() => null)
-const isClarifi = (url) => typeof url === 'string' && new URL(url).origin === APP_ORIGIN
-const isMeet = (url) => /^https:\/\/meet\.google\.com\//.test(url || '')
-const samePath = (target, url) => !target || new URL(target).pathname === new URL(url).pathname
+const MEET_ROOM = /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}(?:[/?#]|$)/i
+const callKey = (tabId) => `meet:${tabId}`
+const linePrefix = (tabId) => `meetLine:${tabId}:`
+
+/**
+ * A Meet room gets the Meet panel; any other tab the normal Send to Clarifi panel. A tab that left
+ * its call keeps the Meet panel until the next call, so the finished call can still be saved.
+ */
+async function syncPanel(tabId, url) {
+  const inRoom = MEET_ROOM.test(url || '')
+  const { [callKey(tabId)]: call } = await storage.get(callKey(tabId))
+  if (inRoom) {
+    // A different meeting in the same tab starts fresh.
+    if (call && roomOf(call.meetUrl) !== roomOf(url)) await clearCall(tabId)
+    await chrome.sidePanel.setOptions({ tabId, path: 'meetpanel.html', enabled: true }).catch(() => {})
+    return
+  }
+  if (call) {
+    if (call.status === 'live') await endCall(tabId)
+    return
+  }
+  const options = await chrome.sidePanel.getOptions({ tabId }).catch(() => null)
+  if (options?.path === 'meetpanel.html') {
+    await chrome.sidePanel.setOptions({ tabId, path: 'sidepanel.html', enabled: true }).catch(() => {})
+  }
+}
+
+const roomOf = (url) => {
+  try {
+    return new URL(url).pathname.split('/')[1].toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+async function setBadge(tabId, live) {
+  await chrome.action.setBadgeText({ tabId, text: live ? 'LIVE' : '' }).catch(() => {})
+  if (live) await chrome.action.setBadgeBackgroundColor({ tabId, color: '#e11d48' }).catch(() => {})
+}
+
+async function clearCall(tabId) {
+  const keys = Object.keys(await storage.get(null)).filter((k) => k === callKey(tabId) || k.startsWith(linePrefix(tabId)))
+  if (keys.length) await storage.remove(keys)
+  await setBadge(tabId, false)
+}
+
+/** Starts listening in a Meet tab (the panel opened), unless a call there is already live. */
+async function startCall(tab, restart) {
+  if (!MEET_ROOM.test(tab.url || '')) return { error: 'Join a Google Meet call first.' }
+  const { [callKey(tab.id)]: call } = await storage.get(callKey(tab.id))
+  if (call && !(restart && call.status === 'ended')) {
+    if (call.status === 'live') await chrome.tabs.sendMessage(tab.id, { to: 'meet', type: 'start' }).catch(() => {})
+    return call
+  }
+  await clearCall(tab.id)
+  const next = { status: 'live', startedAt: Date.now(), meetUrl: tab.url }
+  await storage.set({ [callKey(tab.id)]: next })
+  await setBadge(tab.id, true)
+  await chrome.tabs.sendMessage(tab.id, { to: 'meet', type: 'start' }).catch(() => {})
+  return next
+}
+
+async function endCall(tabId) {
+  const { [callKey(tabId)]: call } = await storage.get(callKey(tabId))
+  if (call?.status === 'live') await storage.set({ [callKey(tabId)]: { ...call, status: 'ended' } })
+  await setBadge(tabId, false)
+  await chrome.tabs.sendMessage(tabId, { to: 'meet', type: 'stop' }).catch(() => {})
+}
 
 async function handle(msg, sender) {
-  const tab = sender.tab
-  if (!tab?.id || !msg || typeof msg.type !== 'string') return null
-  const { meetSession: s, meetResult: result } = await storage.get(['meetSession', 'meetResult'])
+  if (!msg || typeof msg.type !== 'string') return null
 
-  // From the Clarifi workspace (site.js)
-  if (isClarifi(tab.url)) {
-    if (msg.type === 'start') {
-      // One call at a time. A leftover call from this same tab (e.g. after a reload) is replaced.
-      if (s && s.site !== tab.id) return null
-      if (s) await dropCaptions(s.captureId)
-      const meetUrl = typeof msg.meetUrl === 'string' && isMeet(msg.meetUrl) ? msg.meetUrl : null
-      const peerTab = Number.isInteger(msg.tabId)
-        ? await chrome.tabs.get(msg.tabId).catch(() => null)
-        : (await chrome.tabs.query({ url: 'https://meet.google.com/*' })).find((t) => meetUrl && samePath(meetUrl, t.url))
-      const peer = peerTab && isMeet(peerTab.url) ? peerTab : null
-      await storage.set({
-        meetSession: {
-          captureId: crypto.randomUUID(),
-          site: tab.id,
-          peer: peer?.id ?? null,
-          peerPath: peer ? new URL(peer.url).pathname : null,
-          projectId: String(msg.projectId),
-          target: meetUrl,
-        },
-      })
-      if (peer) await post(peer.id, 'meet', { type: 'start' })
-    }
-    if (s?.site === tab.id && msg.type === 'board' && s.peer != null) await post(s.peer, 'meet', msg)
-    if (s?.site === tab.id && msg.type === 'stop') await finish(s)
+  // From the Meet side panel (an extension page: no sender.tab)
+  if (!sender.tab) {
+    if (!Number.isInteger(msg.tabId)) return null
+    const tab = await chrome.tabs.get(msg.tabId).catch(() => null)
+    if (!tab) return null
+    if (msg.type === 'meet-open') return startCall(tab, Boolean(msg.restart))
+    if (msg.type === 'meet-stop') await endCall(tab.id)
     return null
   }
 
-  if (!isMeet(tab.url)) return null
-
-  // From a Google Meet tab (meet.js)
-  if (msg.type === 'get-state') {
-    if (s && (s.peer === tab.id || (s.peer == null && samePath(s.target, tab.url)))) {
-      await storage.set({ meetSession: { ...s, peer: tab.id, peerPath: new URL(tab.url).pathname } })
-      return { active: true }
-    }
-    return {}
-  }
-  if (msg.type === 'list') {
-    if (s) return { error: 'Finish the current Clarifi call first.' }
-    return listBriefs()
-  }
-  if (msg.type === 'choose' && !s && Number.isInteger(msg.site)) {
-    const site = await chrome.tabs.get(msg.site).catch(() => null)
-    if (!site || !isClarifi(site.url)) return { error: 'The Clarifi tab was closed. Retry.' }
-    await post(site.id, 'site', { type: 'choose', projectId: String(msg.projectId), tabId: tab.id, meetUrl: tab.url })
-    return { ok: true }
-  }
-  if (msg.type === 'open-chat' && result?.peer === tab.id) {
-    const site = await chrome.tabs.get(result.site).catch(() => null)
-    if (!site) return { error: 'The Clarifi tab was closed.' }
-    await post(site.id, 'site', { type: 'open-chat', projectId: result.projectId })
-    await chrome.tabs.update(site.id, { active: true })
-    await chrome.windows.update(site.windowId, { focused: true })
-    return { ok: true }
-  }
-  if (s?.peer !== tab.id) return null
+  // From meet.js in a Meet tab
+  const tabId = sender.tab.id
+  if (!MEET_ROOM.test(sender.tab.url || '')) return null
+  const { [callKey(tabId)]: call } = await storage.get(callKey(tabId))
+  if (msg.type === 'get-state') return { active: call?.status === 'live' }
+  if (call?.status !== 'live') return null
   if (msg.type === 'line') {
-    const { id, speaker, text, at } = msg
+    const { id, speaker, text } = msg
     if (typeof id !== 'string' || typeof text !== 'string' || !text.trim()) return null
-    // Caption revisions overwrite their own entry.
-    await storage.set({ [`${CAPTION_PREFIX}${s.captureId}:${id}`]: { id, speaker: String(speaker ?? ''), text, at: Number(at) || 0 } })
-    await post(s.site, 'site', { type: 'line', id, speaker: String(speaker ?? ''), text, at: Number(at) || 0 })
+    const key = `${linePrefix(tabId)}${id}`
+    const { [key]: known } = await storage.get(key)
+    // Seconds into the call, fixed when the line first appears (Meet keeps revising its text).
+    const at = known?.at ?? Math.max(0, Math.round((Date.now() - call.startedAt) / 1000))
+    await storage.set({ [key]: { id, speaker: String(speaker ?? '').slice(0, 80), text: text.slice(0, 4000), at } })
   }
-  if (msg.type === 'meeting-ended') await finish(s)
+  if (msg.type === 'meeting-ended') await endCall(tabId)
   return null
 }
 
-/** Asks every open Clarifi tab for its brief list; the first signed-in workspace answers. */
-async function listBriefs() {
-  const sites = await chrome.tabs.query({ url: `${APP_ORIGIN}/*` })
-  const catalogs = await Promise.all(
-    sites.map(async (site) => {
-      const read = () => chrome.tabs.sendMessage(site.id, { to: 'site', type: 'catalog-request' })
-      let catalog
-      try {
-        catalog = await read()
-      } catch {
-        // A Clarifi tab opened before the extension was installed or reloaded has no site.js yet.
-        try {
-          await chrome.scripting.executeScript({ target: { tabId: site.id }, files: ['site.js'] })
-          catalog = await read()
-        } catch {
-          return null
-        }
-      }
-      return catalog ? { ...catalog, site: site.id } : null
-    }),
-  )
-  const ready = catalogs.find((c) => c?.available && Array.isArray(c.chats))
-  if (ready) return ready
-  if (catalogs.some((c) => c && !c.available)) return { error: 'Sign in to your Clarifi workspace, then retry here.' }
-  return {
-    error: sites.length
-      ? 'Clarifi did not answer. Reload the Clarifi tab, then retry here.'
-      : `Open Clarifi (${new URL(APP_ORIGIN).host}) in this Chrome window and sign in, then retry here.`,
-  }
-}
-
-async function dropCaptions(captureId) {
-  const prefix = `${CAPTION_PREFIX}${captureId}:`
-  const keys = Object.keys(await storage.get(null)).filter((key) => key.startsWith(prefix))
-  if (keys.length) await storage.remove(keys)
-}
-
-/** Ends the call: hands the whole transcript to the workspace and tells the Meet tab. */
-async function finish(s) {
-  const prefix = `${CAPTION_PREFIX}${s.captureId}:`
-  const entries = Object.entries(await storage.get(null)).filter(([key]) => key.startsWith(prefix))
-  const lines = entries
-    .map(([, line]) => line)
-    .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id, undefined, { numeric: true }))
-  await storage.set({ meetResult: s })
-  await storage.remove('meetSession')
-  await post(s.site, 'site', { type: 'meeting-ended', projectId: s.projectId, lines })
-  if (entries.length) await storage.remove(entries.map(([key]) => key))
-  if (s.peer != null) await post(s.peer, 'meet', { type: 'finished' })
-}
-
-// Messages are handled one at a time, so two caption lines can't race on the session.
+// Messages are handled one at a time, so caption lines can't race on the call state.
 let queue = Promise.resolve()
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   queue = queue
@@ -212,27 +180,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return true
 })
 
-chrome.tabs.onRemoved.addListener((tabId) => {
-  queue = queue
-    .then(async () => {
-      const { meetSession } = await storage.get('meetSession')
-      if (meetSession?.peer === tabId || meetSession?.site === tabId) await finish(meetSession)
-    })
-    .catch(() => {})
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (!change.url && change.status !== 'complete') return
+  queue = queue.then(() => syncPanel(tabId, tab.url)).catch(() => {})
 })
 
-// The Meet tab left the call's page (to Meet's home screen or another meeting): the call is over.
-chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (!change.url) return
-  queue = queue
-    .then(async () => {
-      const { meetSession } = await storage.get('meetSession')
-      if (meetSession?.peer !== tabId) return
-      const path = new URL(change.url).pathname
-      const callPath = meetSession.peerPath ?? (meetSession.target && new URL(meetSession.target).pathname)
-      if (!isMeet(change.url) || path === '/' || (callPath && path !== callPath)) {
-        await finish(meetSession)
-      }
-    })
-    .catch(() => {})
+chrome.tabs.onRemoved.addListener((tabId) => {
+  queue = queue.then(() => clearCall(tabId)).catch(() => {})
 })
+
+// Meet tabs already open when the extension starts (install, update, browser start).
+async function syncOpenMeetTabs() {
+  const tabs = await chrome.tabs.query({ url: 'https://meet.google.com/*' })
+  for (const tab of tabs) await syncPanel(tab.id, tab.url)
+}
+chrome.runtime.onInstalled.addListener(() => void syncOpenMeetTabs())
+chrome.runtime.onStartup.addListener(() => void syncOpenMeetTabs())

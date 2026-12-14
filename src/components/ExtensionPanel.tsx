@@ -7,13 +7,15 @@ import { ClarifiHexagon } from '@/components/ClarifiLogo'
 import { EditableDraftSection } from '@/components/EditableDraftSection'
 import { GlassStyles } from '@/components/liquid-glass'
 import { GlassToaster } from '@/components/liquid-glass/glass-toast'
+import { MeetCallPanel, type LiveCall, type RawCallLine, type SaveTarget } from '@/components/MeetCallPanel'
 import { ProjectTrackersSection } from '@/components/ProjectTrackersSection'
 import { SplitReviewStage } from '@/components/SplitReviewStage'
 import { fetchMe } from '@/lib/authApi'
 import * as api from '@/lib/briefsApi'
 import { toDemoProject } from '@/lib/demoApi'
+import { applyMeetToProject, buildMeetBoard, transcriptText } from '@/lib/meetEngine'
 import { syncReviewItemMove, toggleTodoItem } from '@/lib/reviewMoves'
-import type { BriefProject } from '@/types/brief'
+import type { BriefProject, MeetLine } from '@/types/brief'
 
 /** Same cap as the workspace's analyse route. */
 const MAX_CHARS = 20_000
@@ -92,6 +94,33 @@ function writeHistory(userId: string, entries: Entry[]) {
   }
 }
 
+/** The Meet tab's call, posted by the extension's Meet side panel whenever it changes. */
+interface MeetMessage extends LiveCall {
+  source: 'clarifi-extension'
+  type: 'meet'
+}
+
+function isRawLine(value: unknown): value is RawCallLine {
+  const v = value as RawCallLine | null
+  return Boolean(
+    v && typeof v.id === 'string' && typeof v.speaker === 'string' && typeof v.text === 'string' && Number.isFinite(v.at),
+  )
+}
+
+function isMeetMessage(data: unknown): data is MeetMessage {
+  if (!data || typeof data !== 'object') return false
+  const d = data as Record<string, unknown>
+  return (
+    d.source === 'clarifi-extension' &&
+    d.type === 'meet' &&
+    (d.status === 'live' || d.status === 'ended') &&
+    typeof d.startedAt === 'number' &&
+    Array.isArray(d.lines)
+  )
+}
+
+const MEET_HOST = 'meet.google.com'
+
 function isAnalyzeMessage(data: unknown): data is AnalyzeMessage {
   if (!data || typeof data !== 'object') return false
   const d = data as Record<string, unknown>
@@ -110,11 +139,19 @@ function hostOf(url?: string): string {
 /** Workspace title for a brief made from the panel: where the text came from. */
 function briefTitle(pageUrl?: string): string {
   const host = hostOf(pageUrl)
+  if (host === MEET_HOST) {
+    return `Meet call · ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+  }
   return host ? `From ${host}` : 'Pasted client message'
 }
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
+}
+
+/** Tells the extension's side panel (the parent page) to do something, e.g. end the Meet capture. */
+function toExtension(type: 'meet-stop' | 'meet-restart') {
+  if (window.parent !== window) window.parent.postMessage({ source: 'clarifi-panel', type }, '*')
 }
 
 /** Opens a Clarifi page in a normal browser tab (via the extension, so it isn't caught as a popup). */
@@ -142,6 +179,17 @@ export function ExtensionPanel() {
   const [queuedCount, setQueuedCount] = useState(0)
   const userId = auth.status === 'signed-in' ? auth.userId : null
   const inExtension = typeof window !== 'undefined' && window.parent !== window
+  /** Opened by the extension beside a Google Meet call (/extension?mode=meet): shows the live board. */
+  const [meetMode] = useState(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'meet',
+  )
+  const [call, setCall] = useState<LiveCall | null>(null)
+  /** Why there is no call to show (e.g. the tab isn't in a meeting yet). */
+  const [callNote, setCallNote] = useState('')
+  const [freelancerName, setFreelancerName] = useState('')
+  const [callBriefs, setCallBriefs] = useState<{ id: string; title: string }[] | null>(null)
+  /** startedAt of calls already saved, so a call is saved once. */
+  const [savedCalls, setSavedCalls] = useState<number[]>([])
 
   // ---------------------------------------------------------------------------
   // Auth: check now, and keep checking while signed out (they sign in from another tab)
@@ -150,6 +198,7 @@ export function ExtensionPanel() {
   const checkAuth = useCallback(async () => {
     try {
       const me = await fetchMe()
+      if (me?.profile?.full_name) setFreelancerName(me.profile.full_name)
       if (!me) setAuth((prev) => (prev.status === 'signed-out' ? prev : { status: 'signed-out' }))
       else if (!me.profile?.onboarding_completed) setAuth({ status: 'needs-onboarding' })
       else setAuth((prev) => (prev.status === 'signed-in' && prev.userId === me.user.id ? prev : { status: 'signed-in', userId: me.user.id }))
@@ -339,6 +388,22 @@ export function ExtensionPanel() {
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window.parent || !event.origin.startsWith('chrome-extension://')) return
+      const data = event.data as { source?: unknown; type?: unknown; message?: unknown } | null
+      if (data?.source === 'clarifi-extension' && data.type === 'meet-none') {
+        setCallNote(typeof data.message === 'string' ? data.message : 'Join a Google Meet call first.')
+        return
+      }
+      if (isMeetMessage(event.data)) {
+        setCallNote('')
+        const { status, startedAt, meetUrl, lines } = event.data
+        setCall({
+          status,
+          startedAt,
+          meetUrl: typeof meetUrl === 'string' ? meetUrl : undefined,
+          lines: lines.filter(isRawLine),
+        })
+        return
+      }
       if (!isAnalyzeMessage(event.data)) return
       const { id, text, pageTitle, pageUrl } = event.data
       const req = { id, text, pageTitle, pageUrl }
@@ -373,6 +438,67 @@ export function ExtensionPanel() {
   const openBrief = (briefId?: string) => openInTab(briefId ? `/?brief=${briefId}` : '/')
 
   // ---------------------------------------------------------------------------
+  // Meet mode: once the call ends, offer the analysed briefs it can be added to
+  // ---------------------------------------------------------------------------
+
+  const callEnded = call?.status === 'ended'
+  useEffect(() => {
+    if (!meetMode || !callEnded || !userId || callBriefs) return
+    let cancelled = false
+    api.listBriefs().then(
+      (list) => {
+        if (cancelled) return
+        setCallBriefs(
+          list
+            .filter((b) => b.stage === 'split-review')
+            .map((b) => ({ id: b.id, title: b.title.trim() || 'Untitled brief' })),
+        )
+      },
+      () => {
+        if (!cancelled) setCallBriefs([])
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [meetMode, callEnded, userId, callBriefs])
+
+  /** Saves the finished call: a new brief reviewed by the AI, or added to an analysed brief. */
+  const saveCall = async (target: SaveTarget, lines: MeetLine[]) => {
+    if (!call || savedCalls.includes(call.startedAt)) return
+    const startedAt = call.startedAt
+    if (target.kind === 'new') {
+      setSavedCalls((prev) => [...prev, startedAt])
+      void review({
+        id: `meet-${startedAt}`,
+        text: transcriptText(lines),
+        pageTitle: 'Google Meet call',
+        pageUrl: call.meetUrl ?? `https://${MEET_HOST}/`,
+      })
+      return
+    }
+    const project = await api.getBrief(target.briefId)
+    const result = applyMeetToProject(project, buildMeetBoard(lines, project))
+    await api.updateBrief(project.id, result)
+    setSavedCalls((prev) => [...prev, startedAt])
+    const entryId = `meet-add-${startedAt}`
+    seenIds.current.add(entryId)
+    setEntries((prev) => [
+      {
+        id: entryId,
+        text: project.originalText,
+        trimmed: false,
+        pageTitle: 'Google Meet call',
+        pageUrl: call.meetUrl,
+        briefId: project.id,
+        status: 'done',
+        project: { ...project, ...result },
+      },
+      ...prev.filter((e) => e.id !== entryId),
+    ])
+  }
+
+  // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
 
@@ -399,7 +525,35 @@ export function ExtensionPanel() {
         </div>
       </header>
 
-      {auth.status !== 'signed-in' ? (
+      {meetMode ? (
+        <main className="flex flex-col gap-10 px-3 pt-4 pb-10">
+          <MeetCallPanel
+            call={call}
+            note={callNote}
+            freelancerName={freelancerName}
+            signedIn={Boolean(userId)}
+            briefs={callBriefs}
+            saved={Boolean(call && savedCalls.includes(call.startedAt))}
+            onStop={() => toExtension('meet-stop')}
+            onRestart={() => toExtension('meet-restart')}
+            onLogin={() => openInTab('/')}
+            onSave={saveCall}
+          />
+          {userId &&
+            entries
+              .filter((entry) => call && (entry.id === `meet-${call.startedAt}` || entry.id === `meet-add-${call.startedAt}`))
+              .map((entry) => (
+                <article key={entry.id} className="flex flex-col gap-4">
+                  <SourceLine entry={entry} onOpen={() => openBrief(entry.briefId)} />
+                  {entry.status === 'pending' && <Thinking text={entry.text} />}
+                  {entry.status === 'error' && <ErrorCard message={entry.message} onRetry={() => retry(entry)} />}
+                  {entry.status === 'done' && entry.briefId && (
+                    <DoneEntry entry={entry} briefId={entry.briefId} onPatch={patchEntry} onOpen={() => openBrief(entry.briefId)} />
+                  )}
+                </article>
+              ))}
+        </main>
+      ) : auth.status !== 'signed-in' ? (
         <AuthGate auth={auth} queuedCount={queuedCount} onRetry={() => void checkAuth()} />
       ) : (
         <>
@@ -579,7 +733,7 @@ function SourceLine({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2 font-mono text-[10px] font-medium tracking-wide text-neutral-400 uppercase">
         <span className="truncate">
-          {entry.pageUrl ? 'Selected text' : 'Pasted text'}
+          {hostOf(entry.pageUrl) === MEET_HOST ? 'Google Meet call' : entry.pageUrl ? 'Selected text' : 'Pasted text'}
           {host && entry.pageUrl && (
             <>
               {' · '}
