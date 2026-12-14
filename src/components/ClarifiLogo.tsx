@@ -319,3 +319,86 @@ export function ClarifiBrand({
     </motion.button>
   )
 }
+
+const HEX_PATH =
+  'M 33 8 L 67 8 Q 76 8 81 16 L 94 39 Q 99 47 94 55 L 81 78 Q 76 86 67 86 L 33 86 Q 24 86 19 78 L 6 55 Q 1 47 6 39 L 19 16 Q 24 8 33 8 Z'
+const SPARKLE_PATH = 'M 0 -6 Q 1 -1 6 0 Q 1 1 0 6 Q -1 1 -6 0 Q -1 -1 0 -6 Z'
+
+/**
+ * Full-screen loading state: the hexagon mascot hops on a loop (squash, stretch, a happy
+ * squint and sparkles at the top, a squash and a ripple on landing). Pure CSS keyframes
+ * (`clarifi-loader-*` in globals.css), so it keeps playing while the main thread is busy.
+ */
+export function ClarifiLoader({ label, size = 76 }: { label: string; size?: number }) {
+  const uid = useId().replace(/:/g, '')
+  const gradId = `clarifi-load-hex-${uid}`
+  const specId = `clarifi-load-spec-${uid}`
+
+  return (
+    <div role="status" aria-live="polite" className="clarifi-loader flex min-h-dvh flex-col items-center justify-center gap-3">
+      <svg viewBox="0 0 120 132" width={size} height={size * 1.1} aria-hidden className="overflow-visible">
+        <defs>
+          <radialGradient id={gradId} cx="30%" cy="24%" r="82%" fx="28%" fy="20%">
+            <stop offset="0%" stopColor="#e8fdee" />
+            <stop offset="28%" stopColor="#8ce6dd" />
+            <stop offset="62%" stopColor="#1ca8d8" />
+            <stop offset="100%" stopColor="#0452a3" />
+          </radialGradient>
+          <linearGradient id={specId} x1="18%" y1="6%" x2="65%" y2="62%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.68" />
+            <stop offset="45%" stopColor="#ffffff" stopOpacity="0.14" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        {/* Ground: a contact shadow that shrinks as the mascot rises, and a ripple on landing */}
+        <ellipse className="clarifi-loader-ripple" cx="60" cy="121" rx="30" ry="5" fill="none" stroke="#22b8d8" strokeWidth="1.5" />
+        <ellipse className="clarifi-loader-shadow" cx="60" cy="121" rx="27" ry="5" fill="#0369a1" fillOpacity="0.16" />
+
+        {/* Sparkles that twinkle at the top of each hop */}
+        <g transform="translate(8 38)">
+          <path className="clarifi-loader-sparkle" d={SPARKLE_PATH} fill="#22d3ee" />
+        </g>
+        <g transform="translate(108 20) scale(0.8)">
+          <path className="clarifi-loader-sparkle clarifi-loader-sparkle-late" d={SPARKLE_PATH} fill="#38bdf8" />
+        </g>
+        <g transform="translate(116 52) scale(0.55)">
+          <path className="clarifi-loader-sparkle clarifi-loader-sparkle-late" d={SPARKLE_PATH} fill="#5eead4" />
+        </g>
+
+        <g className="clarifi-loader-hop">
+          <g className="clarifi-loader-squash">
+            <g transform="translate(10 34)">
+              <path d={HEX_PATH} fill={`url(#${gradId})`} />
+              <path d={HEX_PATH} fill={`url(#${specId})`} />
+
+              {/* Open eyes, swapped for happy ^ ^ eyes at the top of the hop */}
+              <g className="clarifi-loader-eyes-open" fill="#072c61">
+                <circle cx="38.5" cy="46.5" r="4.8" />
+                <circle cx="61.5" cy="46.5" r="4.8" />
+              </g>
+              <g className="clarifi-loader-eyes-happy" fill="none" stroke="#072c61" strokeWidth="3.6" strokeLinecap="round">
+                <path d="M 33.5 48 Q 38.5 42 43.5 48" />
+                <path d="M 56.5 48 Q 61.5 42 66.5 48" />
+              </g>
+              <g className="clarifi-loader-eyes-happy">
+                <circle cx="30" cy="55" r="3.4" fill="#cffafe" fillOpacity="0.7" />
+                <circle cx="70" cy="55" r="3.4" fill="#cffafe" fillOpacity="0.7" />
+              </g>
+              <path d="M 43.5 53 Q 50 60 56.5 53" fill="none" stroke="#072c61" strokeWidth="3.5" strokeLinecap="round" />
+            </g>
+          </g>
+        </g>
+      </svg>
+
+      <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+        {label}
+        <span aria-hidden className="clarifi-loader-dots">
+          <span>.</span>
+          <span>.</span>
+          <span>.</span>
+        </span>
+      </p>
+    </div>
+  )
+}

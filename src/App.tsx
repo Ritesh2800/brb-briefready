@@ -6,6 +6,7 @@ import type { AccountInfo } from '@/components/AccountSettings'
 import { AuthOnboarding } from '@/components/AuthOnboarding'
 import type { AuthMode } from '@/components/AuthPanel'
 import { BriefComposer } from '@/components/BriefComposer'
+import { ClarifiLoader } from '@/components/ClarifiLogo'
 import { ClarifiTutorialGuide } from '@/components/ClarifiTutorialGuide'
 import { ClientFormPreviewDialog } from '@/components/ClientFormPreviewDialog'
 import { CursorGridBackdrop } from '@/components/CursorGridBackdrop'
@@ -925,7 +926,7 @@ export function App() {
       {isAuthenticated && <CursorGridBackdrop />}
 
       {authStatus === 'loading' ? (
-        centerNote('Checking your session…')
+        <ClarifiLoader label="Getting things ready" />
       ) : authStatus === 'signed-in' && resettingPassword ? (
         <ResetPasswordView email={account.email} onDone={handlePasswordReset} />
       ) : authStatus === 'signed-out' ? (
@@ -951,7 +952,7 @@ export function App() {
       ) : briefsStatus === 'error' ? (
         centerNote('Your briefs could not be loaded.', { label: 'Try again', onClick: () => void loadBriefs() })
       ) : !workspaceReady ? (
-        centerNote('Loading your briefs…')
+        <ClarifiLoader label="Loading your briefs" />
       ) : activeRoute === 'history' ? (
         <HistoryGalleryView
           projects={projects}

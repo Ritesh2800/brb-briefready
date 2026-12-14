@@ -312,7 +312,6 @@ function EmptyState({
           </button>
         ))}
       </div>
-      <p className="mt-6 text-[11px] text-neutral-400">Free demo, no account needed. Nothing is saved.</p>
     </div>
   )
 }

@@ -218,29 +218,24 @@ export function AuthPanel({ initialMode = 'signup', onSignedIn }: AuthPanelProps
       </div>
 
       <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-        <GlassButton
+        <button
           type="button"
-          size="lg"
-          material="tinted"
-          className="w-full bg-neutral-950 text-white"
-          icon={<HugeiconsIcon icon={GoogleIcon} />}
-          iconPosition="start"
           disabled={busy}
           onClick={() => startOAuth('google')}
+          className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-neutral-950 text-[15px] font-semibold text-white transition-colors hover:bg-neutral-800 focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
         >
+          <HugeiconsIcon icon={GoogleIcon} className="size-[18px]" />
           {redirecting === 'google' ? 'Redirecting…' : 'Google'}
-        </GlassButton>
-        <GlassButton
+        </button>
+        <button
           type="button"
-          size="lg"
-          className="w-full"
-          icon={<HugeiconsIcon icon={GithubIcon} />}
-          iconPosition="start"
           disabled={busy}
           onClick={() => startOAuth('github')}
+          className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-black/10 bg-white text-[15px] font-semibold text-neutral-900 shadow-sm transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
         >
+          <HugeiconsIcon icon={GithubIcon} className="size-[18px]" />
           {redirecting === 'github' ? 'Redirecting…' : 'GitHub'}
-        </GlassButton>
+        </button>
       </div>
 
       <div className="my-5 flex items-center gap-3 text-[11px] font-medium tracking-wide text-neutral-500 uppercase">
@@ -338,12 +333,6 @@ export function AuthPanel({ initialMode = 'signup', onSignedIn }: AuthPanelProps
           {submitting ? `${mode === 'signup' ? 'Creating account' : 'Logging in'}…` : `${verb} with email`}
         </GlassButton>
       </form>
-
-      <p className="mt-4 text-xs leading-relaxed text-neutral-600">
-        {mode === 'signup'
-          ? 'After signing up you answer 4 quick questions so replies match how you work.'
-          : 'Use the same method you signed up with to get your saved profile back.'}
-      </p>
     </div>
   )
 }
