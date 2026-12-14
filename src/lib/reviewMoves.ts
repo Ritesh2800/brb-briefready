@@ -55,6 +55,8 @@ export function syncReviewItemMove(
   project: BriefProject,
   itemId: string,
   targetStatus: BriefItemStatus,
+  /** Drop the card just above this one; `null` puts it at the bottom of the column, `undefined` keeps its place. */
+  beforeId?: string | null,
 ): ReviewMoveResult {
   const unchanged: ReviewMoveResult = {
     reviewItems: project.reviewItems,
@@ -64,7 +66,14 @@ export function syncReviewItemMove(
     highlights: project.highlights,
   }
   const item = project.reviewItems.find((r) => r.id === itemId)
-  if (!item || item.status === targetStatus) return unchanged
+  if (!item) return unchanged
+  if (item.status === targetStatus) {
+    // Same column: only the order changes, and the message follows it.
+    if (beforeId === undefined) return unchanged
+    const reviewItems = placeItem(project.reviewItems, item, beforeId)
+    if (reviewItems.every((r, i) => r === project.reviewItems[i])) return unchanged
+    return { ...unchanged, reviewItems, questions: orderQuestionsByBoard(reviewItems, project.questions) }
+  }
 
   const cleanTitle = item.title.replace(TITLE_PREFIX, '')
   const questionId = item.questionId ?? `q-move-${item.id}`
@@ -98,7 +107,21 @@ export function syncReviewItemMove(
     const priority: DraftQuestion['priority'] = targetStatus === 'missing' ? 'high' : 'medium'
     confirmedFacts = confirmedFacts.filter((f) => !linkedFact(item, f, cleanTitle))
 
-    if (!questions.some((q) => linkedQuestion({ ...item, questionId }, q))) {
+    if (questions.some((q) => linkedQuestion({ ...item, questionId }, q))) {
+      // Already asked: bring it back into the message with the new column's priority.
+      questions = questions.map((q) =>
+        linkedQuestion({ ...item, questionId }, q)
+          ? {
+              ...q,
+              priority,
+              included: true,
+              ...(q.id === `q-move-${item.id}`
+                ? { reason: clip(targetStatus === 'missing' ? `Missing: ${cleanTitle}` : `Unclear: ${cleanTitle}`, 300) }
+                : {}),
+            }
+          : q,
+      )
+    } else {
       const text =
         item.suggestedQuestion ??
         (item.quote
@@ -145,11 +168,17 @@ export function syncReviewItemMove(
         ? 'Marked unclear by you'
         : 'Moved here by you'
 
-  const reviewItems = project.reviewItems.map((r) =>
-    r.id === itemId
-      ? { ...r, status: targetStatus, movedByUser: true, explanation, questionId, todoId, factId }
-      : r,
-  )
+  const moved: ReviewItem = {
+    ...item,
+    status: targetStatus,
+    movedByUser: true,
+    explanation,
+    questionId,
+    todoId,
+    factId,
+  }
+  const reviewItems = placeItem(project.reviewItems, moved, beforeId ?? null)
+  questions = orderQuestionsByBoard(reviewItems, questions)
 
   const highlightStatus = targetStatus === 'confirmed' ? 'confirmed' : 'unclear'
   const highlights = project.highlights.map((h) =>
@@ -157,6 +186,41 @@ export function syncReviewItemMove(
   )
 
   return { reviewItems, questions, confirmedFacts, todoItems, highlights }
+}
+
+/** Puts `item` just above `beforeId` (or at the end), replacing its old copy. */
+function placeItem(items: ReviewItem[], item: ReviewItem, beforeId: string | null): ReviewItem[] {
+  const rest = items.filter((r) => r.id !== item.id)
+  const at = beforeId ? rest.findIndex((r) => r.id === beforeId) : -1
+  if (at < 0) return [...rest, item]
+  return [...rest.slice(0, at), item, ...rest.slice(at)]
+}
+
+/** The message reads the board left to right, top to bottom: Unclear cards, then Missing ones. */
+const MESSAGE_COLUMNS: BriefItemStatus[] = ['unclear', 'missing']
+
+/**
+ * Re-orders the questions that belong to Unclear / Missing cards so the client message follows
+ * the board. Questions with no card (added by hand, or extra AI ones) keep their places; the
+ * card questions are dealt into the slots the card questions already held.
+ */
+export function orderQuestionsByBoard(items: ReviewItem[], questions: DraftQuestion[]): DraftQuestion[] {
+  const byId = new Map(questions.map((q) => [q.id, q]))
+  const ordered: DraftQuestion[] = []
+  const taken = new Set<string>()
+  for (const status of MESSAGE_COLUMNS) {
+    for (const item of items) {
+      if (item.status !== status) continue
+      const q = questions.find((x) => !taken.has(x.id) && linkedQuestion(item, x))
+      if (!q) continue
+      taken.add(q.id)
+      ordered.push(byId.get(q.id)!)
+    }
+  }
+  if (!ordered.length) return questions
+  let next = 0
+  const result = questions.map((q) => (taken.has(q.id) ? ordered[next++] : q))
+  return result.every((q, i) => q === questions[i]) ? questions : result
 }
 
 /**

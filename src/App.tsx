@@ -697,8 +697,8 @@ export function App() {
     patchProject(activeProject.id, next, next, true)
   }
 
-  const handleMoveReviewItem = (itemId: string, targetStatus: BriefItemStatus) => {
-    const synced = syncReviewItemMove(activeProject, itemId, targetStatus)
+  const handleMoveReviewItem = (itemId: string, targetStatus: BriefItemStatus, beforeId?: string | null) => {
+    const synced = syncReviewItemMove(activeProject, itemId, targetStatus, beforeId)
     if (synced.reviewItems === activeProject.reviewItems) return
     patchProject(activeProject.id, synced, synced, true)
   }

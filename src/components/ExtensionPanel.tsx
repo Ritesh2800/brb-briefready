@@ -613,8 +613,8 @@ function DoneEntry({
         splitPulseKey={1}
         allowEditWording={false}
         onReanalyzeText={() => undefined}
-        onMoveReviewItem={(itemId, status) => {
-          const synced = syncReviewItemMove(project, itemId, status)
+        onMoveReviewItem={(itemId, status, beforeId) => {
+          const synced = syncReviewItemMove(project, itemId, status, beforeId)
           if (synced.reviewItems !== project.reviewItems) onPatch(entry.id, briefId, synced, true)
         }}
       />

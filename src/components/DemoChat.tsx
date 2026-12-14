@@ -216,8 +216,8 @@ export function DemoChat({ onSignedIn, authRequest }: DemoChatProps) {
                 <ClarifiAnswer
                   key={turn.id}
                   project={turn.project}
-                  onMoveReviewItem={(itemId, status) =>
-                    patchAnswer(turn.id, syncReviewItemMove(turn.project, itemId, status))
+                  onMoveReviewItem={(itemId, status, beforeId) =>
+                    patchAnswer(turn.id, syncReviewItemMove(turn.project, itemId, status, beforeId))
                   }
                   onUpdateDraft={(patch) => patchAnswer(turn.id, patch)}
                   onToggleTodo={(todoId, done) => patchAnswer(turn.id, toggleTodoItem(turn.project, todoId, done))}
@@ -449,7 +449,7 @@ function ClarifiAnswer({
   onNeedsAccount,
 }: {
   project: BriefProject
-  onMoveReviewItem: (itemId: string, status: BriefItemStatus) => void
+  onMoveReviewItem: (itemId: string, status: BriefItemStatus, beforeId?: string | null) => void
   onUpdateDraft: (patch: Partial<BriefProject>) => void
   onToggleTodo: (todoId: string, done: boolean) => void
   onNeedsAccount: () => void

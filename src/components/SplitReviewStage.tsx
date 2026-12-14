@@ -14,7 +14,8 @@ interface SplitReviewStageProps {
   project: BriefProject
   splitPulseKey: number
   onReanalyzeText: (nextText: string) => void
-  onMoveReviewItem: (itemId: string, targetStatus: BriefItemStatus) => void
+  /** `beforeId`: the card it was dropped above (`null` = bottom of the column); omitted by the quick-move button. */
+  onMoveReviewItem: (itemId: string, targetStatus: BriefItemStatus, beforeId?: string | null) => void
   /** Show "Edit wording" (re-audit). Off on the landing demo, where nothing can be re-analysed. */
   allowEditWording?: boolean
 }
@@ -141,7 +142,8 @@ export function SplitReviewStage({
   const [editingOriginal, setEditingOriginal] = useState(false)
   const [draftOriginal, setDraftOriginal] = useState(project.originalText)
   const [draggedId, setDraggedId] = useState<string | null>(null)
-  const [dragOverCol, setDragOverCol] = useState<BriefItemStatus | null>(null)
+  /** Where the dragged card would land: its column, and the card it would sit above (null = bottom). */
+  const [dropTarget, setDropTarget] = useState<{ status: BriefItemStatus; beforeId: string | null } | null>(null)
 
   const handleDragStart = (e: DragEvent<HTMLDivElement>, id: string) => {
     setDraggedId(id)
@@ -152,15 +154,38 @@ export function SplitReviewStage({
   const handleDragOver = (e: DragEvent<HTMLDivElement>, colStatus: BriefItemStatus) => {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
-    if (dragOverCol !== colStatus) setDragOverCol(colStatus)
+    // The first card (other than the dragged one) whose middle is below the pointer.
+    let beforeId: string | null = null
+    for (const el of e.currentTarget.querySelectorAll<HTMLElement>('[data-review-card]')) {
+      const id = el.dataset.reviewCard
+      if (!id || id === draggedId) continue
+      const rect = el.getBoundingClientRect()
+      if (e.clientY < rect.top + rect.height / 2) {
+        beforeId = id
+        break
+      }
+    }
+    if (dropTarget?.status !== colStatus || dropTarget.beforeId !== beforeId) {
+      setDropTarget({ status: colStatus, beforeId })
+    }
   }
 
   const handleDrop = (e: DragEvent<HTMLDivElement>, colStatus: BriefItemStatus) => {
     e.preventDefault()
     const id = e.dataTransfer.getData('text/plain') || draggedId
-    setDragOverCol(null)
+    const beforeId = dropTarget?.status === colStatus ? dropTarget.beforeId : null
+    setDropTarget(null)
     setDraggedId(null)
-    if (id) onMoveReviewItem(id, colStatus)
+    if (id && id !== beforeId) onMoveReviewItem(id, colStatus, beforeId)
+  }
+
+  /** Whether dropping at `target` would leave the dragged card where it already is. */
+  const isNoOpDrop = (status: BriefItemStatus, beforeId: string | null) => {
+    const dragged = project.reviewItems.find((r) => r.id === draggedId)
+    if (!dragged || dragged.status !== status) return false
+    const column = project.reviewItems.filter((r) => r.status === status)
+    const next = column[column.findIndex((r) => r.id === dragged.id) + 1]
+    return (next?.id ?? null) === beforeId
   }
 
   return (
@@ -295,7 +320,12 @@ export function SplitReviewStage({
       <div className="grid grid-cols-1 gap-5 @[760px]:grid-cols-3">
         {COLUMNS.map((col, colIdx) => {
           const items = project.reviewItems.filter((r) => r.status === col.status)
-          const isOver = dragOverCol === col.status
+          const isOver = dropTarget?.status === col.status
+          // The insertion line, unless the drop would change nothing.
+          const lineBefore =
+            isOver && draggedId && !isNoOpDrop(col.status, dropTarget.beforeId)
+              ? (dropTarget.beforeId ?? 'end')
+              : null
           return (
             <motion.div
               key={`${col.status}-${splitPulseKey}`}
@@ -308,7 +338,11 @@ export function SplitReviewStage({
                 damping: 22,
               }}
               onDragOver={(e) => handleDragOver(e, col.status)}
-              onDragLeave={() => setDragOverCol((curr) => (curr === col.status ? null : curr))}
+              onDragLeave={(e) => {
+                // Moving onto a card inside the column also fires dragleave on the column.
+                if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+                setDropTarget((curr) => (curr?.status === col.status ? null : curr))
+              }}
               onDrop={(e) => handleDrop(e, col.status)}
               className="flex flex-col"
             >
@@ -339,13 +373,15 @@ export function SplitReviewStage({
                 </div>
 
                 {/* Draggable Cards List */}
-                <div className="no-scrollbar min-h-[160px] max-h-[380px] flex-1 space-y-3 overflow-y-auto px-0.5 py-0.5">
+                <div className="no-scrollbar min-h-[160px] max-h-[380px] flex-1 space-y-3 overflow-y-auto px-0.5 py-2">
                   {items.length === 0 ? (
                     <div className="flex h-36 items-center justify-center rounded-2xl border border-dashed border-black/[0.09] px-4 text-center text-xs text-neutral-400 dark:border-white/12 dark:text-neutral-500">
                       Drag any card here to reclassify as {col.title.toLowerCase()}
                     </div>
                   ) : (
-                    items.map((item) => {
+                    items.map((item, itemIdx) => {
+                      const showLineAbove = lineBefore === item.id
+                      const showLineBelow = lineBefore === 'end' && itemIdx === items.length - 1
                       const isActive = activeReviewId === item.id
                       const nextCol =
                         COLUMNS[(COLUMNS.findIndex((c) => c.status === col.status) + 1) % 3]
@@ -353,13 +389,14 @@ export function SplitReviewStage({
                         <motion.div
                           key={item.id}
                           layout
+                          data-review-card={item.id}
                           draggable
                           onDragStart={(e) =>
                             handleDragStart(e as unknown as DragEvent<HTMLDivElement>, item.id)
                           }
                           onDragEnd={() => {
                             setDraggedId(null)
-                            setDragOverCol(null)
+                            setDropTarget(null)
                           }}
                           onMouseEnter={() => setActiveReviewId(item.id)}
                           onMouseLeave={() => setActiveReviewId(null)}
@@ -373,6 +410,14 @@ export function SplitReviewStage({
                                 : ''
                           }`}
                         >
+                          {(showLineAbove || showLineBelow) && (
+                            <span
+                              aria-hidden
+                              className={`pointer-events-none absolute inset-x-2 h-[3px] rounded-full ${col.dotClass} ${
+                                showLineAbove ? '-top-[8px]' : '-bottom-[8px]'
+                              }`}
+                            />
+                          )}
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex min-w-0 items-start gap-2">
                               <span className="mt-0.5">
