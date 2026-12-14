@@ -52,8 +52,9 @@ import { WaveRenderer, type DotBuffer } from './glass-wave-renderer'
  * its type (a ring for `center`, a front for a side; see glass-wave-model.ts), and `letGo` how long
  * the page takes to let go of its lean as the wave leaves (ms).
  */
-export type SweepFrom = 'top' | 'bottom' | 'left' | 'right' | 'center'
-const FROM: SweepFrom[] = ['top', 'bottom', 'left', 'right', 'center']
+/** `top-right`: a straight band from the top right corner across to the bottom left one (the band look only; the wave plays it from the top). */
+export type SweepFrom = 'top' | 'bottom' | 'left' | 'right' | 'center' | 'top-right'
+const FROM: SweepFrom[] = ['top', 'bottom', 'left', 'right', 'center', 'top-right']
 /** What crosses the screen once the page has been struck: the wave. `band` is the band that plays where there is no WebGL2, not a look to choose. */
 export type SweepLook = 'wave' | 'band'
 /** Any of the wave's own numbers (`glass-wave-model.ts`), over the defaults of its type. Lengths are in points: they grow with the screen. */
@@ -154,7 +155,7 @@ uniform float uProgress;    // 0..1 along the travel
 uniform float uAlpha;
 uniform float uTight;
 uniform vec2  uTravel;      // where the crest starts and ends, in screens from the side it leaves
-uniform float uFrom;        // 0 top, 1 bottom, 2 left, 3 right, 4 a ring from uOrigin
+uniform float uFrom;        // 0 top, 1 bottom, 2 left, 3 right, 4 a ring from uOrigin, 5 top right corner to bottom left
 uniform vec2  uOrigin;      // where the ring opens, in pixels from the top left corner
 uniform float uEdge;        // how far in from the edges its colour is left, in pixels (0: none)
 uniform float uWake;        // how long the wake behind the front is, in pixels (0: a crest)
@@ -217,7 +218,14 @@ void main() {
   float cross = s.x;
   float unit = uRes.y;   // what d is measured in, in pixels
   float d;
-  if (uFrom > 3.5) {
+  if (uFrom > 4.5) {
+    // A straight band from the top right corner to the bottom left one, in screen heights along
+    // the diagonal; across it, how far along the band (0..1, the middle of the screen at 0.5).
+    vec2 p = s * uRes - vec2(uRes.x, 0.0);
+    vec2 dir = normalize(vec2(-uRes.x, uRes.y));
+    d = dot(p, dir) / uRes.y - pos;
+    cross = 0.5 + dot(p, vec2(dir.y, -dir.x)) / length(uRes);
+  } else if (uFrom > 3.5) {
     // A ring: how far out from where it opened, in screen heights.
     d = distance(s * uRes, uOrigin) / uRes.y - pos;
   } else {
@@ -245,7 +253,7 @@ void main() {
     // then the deep one thinning out; ahead of it, a faint dark haze.
     float far = d * unit;
     vec2 at = s * uRes;
-    float turn = uFrom > 3.5 ? atan(at.y - uOrigin.y, at.x - uOrigin.x) / (2.0 * PI) : cross;
+    float turn = (uFrom > 3.5 && uFrom < 4.5) ? atan(at.y - uOrigin.y, at.x - uOrigin.x) / (2.0 * PI) : cross;
     float uneven = 1.0 + uTones * (sin(turn * 2.0 * PI * 3.0 + uTime * 0.6) * 0.18 + sin(turn * 2.0 * PI * 7.0 - uTime * 0.4) * 0.08);
     float b = max(-far, 0.0) / (uWake * uneven);
     float a = max(far, 0.0) / (uWake * 0.3);
@@ -303,7 +311,7 @@ void main() {
   float ripple = sin(cross * 12.0 + uv.y * 3.0 + uTime * 0.40) * 0.015;
   float t = N.y * 0.08 + uv.y * 0.90 + cross * 0.16 + ripple + uHue + uTime * 0.04;
   // Several tones at once: the colours run across the band, front to back, and drift along it.
-  float along = uFrom > 3.5 ? atan(s.y * uRes.y - uOrigin.y, s.x * uRes.x - uOrigin.x) / (2.0 * PI) : cross;
+  float along = (uFrom > 3.5 && uFrom < 4.5) ? atan(s.y * uRes.y - uOrigin.y, s.x * uRes.x - uOrigin.x) / (2.0 * PI) : cross;
   t += uTones * (d * 2.4 + sin(along * 2.0 * PI * 2.0 + uTime * 0.30) * 0.14 + sin(along * 2.0 * PI * 5.0 - uTime * 0.22) * 0.06);
   // Neighbouring hues run into one another instead of standing in lanes (less so with tones on: they would run into one).
   float near = mix(0.18, 0.05, clamp(uTones, 0.0, 1.0));
@@ -564,7 +572,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
   const ring = from === 'center'
   const type: WaveType = ring ? 'center' : from === 'left' || from === 'right' ? 'horizontal' : 'vertical'
   const flipX = from === 'right'
-  const flipY = from === 'top'
+  const flipY = from === 'top' || from === 'top-right'
   const k = clamp(Math.sqrt((W * H) / PHONE), 0.6, 2.2)
   const vw = W / k
   const vh = H / k
@@ -1048,6 +1056,14 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   const ring = from === 'center'
   const sideways = from === 'left' || from === 'right'
   const far = from === 'bottom' || from === 'right'
+  /** A straight band from the top right corner to the bottom left one: no curve, and its travel is the diagonal. */
+  const diag = from === 'top-right'
+  const curve = diag ? 0 : S.curve
+  /** The screen's length along the travel, in the band's units (screen heights for a band from the top). */
+  const length = diag ? Math.hypot(W, H) / H : 1
+  /** Diagonal: the way it travels (unit, CSS px), and square to it. */
+  const dirX = -W / Math.hypot(W, H)
+  const dirY = H / Math.hypot(W, H)
   /** How long the band is still seen behind its crest: until its edge is under a hundredth. */
   const waked = S.wake > 0 && !!colors
   // (With a wake it goes on until the colour on the last edge has gone: that colour ages by how far behind the front it is.)
@@ -1057,7 +1073,7 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   const reach = Math.hypot(Math.max(point.x, W - point.x), Math.max(point.y, H - point.y)) / H
   // The crest's travel: a band starts off the screen and goes on past the other side, its
   // trailing ends with it; a ring opens from nothing and goes on past the farthest corner.
-  const travel = ring ? { start: 0, end: reach + tail } : { start: -0.2, end: 1 + tail + S.curve }
+  const travel = ring ? { start: 0, end: reach + tail } : { start: -0.2, end: length + tail + curve }
   const center = clamp(sideways ? point.y / H : point.x / W)
   /** A place of the screen, from how far across the band it is and how far along its travel. */
   const place = (across: number, along: number): [number, number] => {
@@ -1079,10 +1095,17 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
       }
       return `polygon(evenodd, ${points.join(', ')})`
     }
+    if (diag) {
+      // The band's line across the screen, then far ahead of it.
+      const reachPx = Math.hypot(W, H) * 1.2
+      const on = (a: number, u: number): [number, number] => [W + dirX * a * H + dirY * u, dirY * a * H - dirX * u]
+      for (const [a, u] of [[pos, -reachPx], [pos, reachPx], [pos + 3 * length, reachPx], [pos + 3 * length, -reachPx]]) add(...on(a, u))
+      return `polygon(${points.join(', ')})`
+    }
     for (let i = 0; i <= 32; i++) {
       const u = -0.02 + (1.04 * i) / 32
       const cc = clamp((u - center) / 0.5, -1, 1)
-      add(...place(u, pos - S.curve * cc * cc))
+      add(...place(u, pos - curve * cc * cc))
     }
     add(...place(1.02, pos + 3))
     add(...place(-0.02, pos + 3))
@@ -1095,9 +1118,9 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
    */
   const along = sideways ? W : H
   const zone = ring ? 0 : (Math.max(0, S.soft) * 0.5 * along) / Math.sqrt(S.tight)
-  const veil = zone > 0 ? veilOf({ zone, along, lag: S.curve * along, center, sideways, far }) : null
+  const veil = zone > 0 && !diag ? veilOf({ zone, along, lag: curve * along, center, sideways, far }) : null
   /** The band's front has left the screen from here on: nothing of the old page is left. */
-  const gone = ((ring ? reach : 1 + S.curve + zone / along) - travel.start) / (travel.end - travel.start)
+  const gone = ((ring ? reach : length + curve + zone / along) - travel.start) / (travel.end - travel.start)
 
   canvas.width = Math.round(W * dpr)
   canvas.height = Math.round(H * dpr)
@@ -1112,7 +1135,7 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   gl.uniform1f(at.uHue, b.hue)
   gl.uniform1f(at.uBrightness, root.getAttribute('data-theme') === 'dark' ? S.dim : S.brightness)
   gl.uniform1f(at.uSwell, S.swell)
-  gl.uniform1f(at.uCurve, S.curve)
+  gl.uniform1f(at.uCurve, curve)
   gl.uniform1f(at.uCenter, center)
   gl.uniform1f(at.uFrom, FROM.indexOf(from))
   gl.uniform2f(at.uOrigin, point.x * dpr, point.y * dpr)
@@ -1241,6 +1264,30 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
         }
         /** The same, as a dissolve: the veil lies over the layer and travels with the band. */
         const fade = (pseudoElement: string, dx = 0, dy = 0) => {
+          if (diag && zone > 0) {
+            try {
+              // A square far larger than the screen, its gradient line square to the band, its
+              // middle on the crest: moved along the diagonal with the band, it covers the screen throughout.
+              const side = 2 * (2 * Math.hypot(W, H) + H)
+              const angle = Math.atan2(dirX, -dirY)
+              const line = side * (Math.abs(Math.sin(angle)) + Math.abs(Math.cos(angle)))
+              const image = `linear-gradient(${((angle * 180) / Math.PI).toFixed(2)}deg, transparent ${(line / 2 - zone).toFixed(1)}px, black ${(line / 2 + zone).toFixed(1)}px)`
+              const corner = (k: number) => {
+                const a = (travel.start + (travel.end - travel.start) * k) * H
+                return `${(W + dirX * a - side / 2 - dx).toFixed(1)}px ${(dirY * a - side / 2 - dy).toFixed(1)}px`
+              }
+              const size = `${side}px ${side}px`
+              const animation = root.animate(
+                { maskImage: [image, image], maskSize: [size, size], maskRepeat: ['no-repeat', 'no-repeat'], maskPosition: [corner(0), corner(1)] },
+                { duration: 1000, fill: 'both', easing: 'linear', pseudoElement },
+              )
+              animation.pause()
+              clips.push(animation)
+              return true
+            } catch {
+              return false
+            }
+          }
           if (!veil) return false
           try {
             // Where the veil's first row is along the travel (CSS px from the side the band leaves), and from that, where its corner is.
@@ -1400,7 +1447,7 @@ export function sweepFrom(control: Element, from: SweepFrom = SWEEP.from): Pick<
   for (const marked of document.querySelectorAll('[data-sweep-above]')) above = Math.max(above, marked.getBoundingClientRect().bottom)
   /** The line the lean stays under: the bottom of what is marked above the control. */
   const over = above < middle.y ? above : 0
-  const at = from === 'top' ? { x: middle.x, y: over } : from === 'bottom' ? { x: middle.x, y: innerHeight } : from === 'left' ? { x: 0, y: middle.y } : from === 'right' ? { x: innerWidth, y: middle.y } : middle
+  const at = from === 'top' ? { x: middle.x, y: over } : from === 'bottom' ? { x: middle.x, y: innerHeight } : from === 'left' ? { x: 0, y: middle.y } : from === 'right' ? { x: innerWidth, y: middle.y } : from === 'top-right' ? { x: innerWidth, y: over } : middle
   // (A ring's lean ends short of that line. A side's is as wide as the screen is short, and is cut at the line.)
   const reach = from === 'center' && above < middle.y ? (middle.y - above) / GATHER.reach : Infinity
   const under = (ended && control.querySelector('[data-glass-slide="disc"]')) || control

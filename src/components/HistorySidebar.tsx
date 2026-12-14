@@ -431,6 +431,7 @@ export function HistorySidebar({
                           {activeRowMenuId === p.id || openMenuId === p.id ? (
                             <GlassMenu
                               key={`${p.id}-${theme}`}
+                              tempo="quick"
                               open={openMenuId === p.id}
                               onOpenChange={(nextOpen) => setOpenMenuId(nextOpen ? p.id : null)}
                             >

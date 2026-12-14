@@ -13,7 +13,8 @@ const THEME_SWEEP_TUNE: Partial<typeof SWEEP> = {
   snap: 440,
   release: 220,
   run: 2700,
-  tight: 28,
+  // Band width goes as 1 / sqrt(tight): 28 / 1.5² makes it 1.5× as wide (and the dissolve under it with it).
+  tight: 28 / 2.25,
   curve: 0.12,
   alpha: 1.1,
   brightness: 1.15,
@@ -80,7 +81,8 @@ export function sweepToggleTheme(
     at,
     keep,
     above,
-    from: 'top',
+    // A straight beam from the top right corner across to the bottom left.
+    from: 'top-right',
     colors: null,
     tune: { ...THEME_SWEEP_TUNE, palette: THEME_PALETTES[next] },
     work: Promise.resolve(),
