@@ -1,18 +1,9 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Add01Icon, ArrowRight01Icon, Delete02Icon, Message02Icon } from '@hugeicons/core-free-icons'
 import { motion } from 'motion/react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
 import { GlassButton } from '@/components/liquid-glass'
-import {
-  createConfirm,
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogContent,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-} from '@/components/liquid-glass/glass-dialog'
 import { hasPendingAnswers } from '@/lib/questionnaire'
 import type { BriefProject } from '@/types/brief'
 
@@ -64,10 +55,6 @@ export function HistoryGalleryView({
   onDeleteProject,
   onViewResponse,
 }: HistoryGalleryViewProps) {
-  // Same confirmation as the sidebar: deleting also removes the brief's files and client answers.
-  const [confirmDelete] = useState(() => createConfirm())
-  const [target, setTarget] = useState<BriefProject | null>(null)
-
   const groups = useMemo(() => {
     const now = new Date()
     const sorted = [...projects].sort((a, b) => timeOf(b.updatedAt) - timeOf(a.updatedAt))
@@ -81,11 +68,6 @@ export function HistoryGalleryView({
     }
     return out
   }, [projects])
-
-  const askDelete = async (project: BriefProject) => {
-    setTarget(project)
-    if (await confirmDelete()) onDeleteProject(project.id)
-  }
 
   let rowIndex = 0
 
@@ -201,7 +183,7 @@ export function HistoryGalleryView({
                       <button
                         type="button"
                         aria-label={`Delete ${p.title}`}
-                        onClick={() => void askDelete(p)}
+                        onClick={() => onDeleteProject(p.id)}
                         className="shrink-0 cursor-pointer rounded-full p-1.5 text-neutral-400 transition-[opacity,color,background-color] hover:bg-rose-50 hover:text-rose-600 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                       >
                         <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
@@ -220,20 +202,6 @@ export function HistoryGalleryView({
         ))}
       </div>
 
-      <GlassDialog alert controller={confirmDelete.controller}>
-        <GlassDialogContent>
-          <GlassDialogTitle>Delete this brief?</GlassDialogTitle>
-          <GlassDialogDescription>
-            “{target?.title}”, its follow-up history, files and client answers will be removed.
-          </GlassDialogDescription>
-          <GlassDialogFooter>
-            <GlassDialogClose>Cancel</GlassDialogClose>
-            <GlassDialogClose variant="destructive" value="confirm">
-              Delete
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
     </motion.div>
   )
 }

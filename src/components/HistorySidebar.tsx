@@ -22,13 +22,10 @@ import {
   type Spring,
 } from '@/components/liquid-glass/engine'
 
+import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
+
+import { GlassButton } from '@/components/liquid-glass'
 import {
-  GlassButton,
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-} from '@/components/liquid-glass'
-import {
-  createConfirm,
   createDialogController,
   GlassDialog,
   GlassDialogClose,
@@ -37,22 +34,13 @@ import {
   GlassDialogFooter,
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
-import {
-  GlassMenu,
-  GlassMenuContent,
-  GlassMenuItem,
-  GlassMenuSeparator,
-  GlassMenuTrigger,
-} from '@/components/liquid-glass/glass-menu'
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { formatWhen } from '@/lib/format'
 import { hasPendingAnswers } from '@/lib/questionnaire'
-import type { ThemeMode } from '@/lib/themeSweep'
 import type { BriefProject } from '@/types/brief'
 
 interface HistorySidebarProps {
   open: boolean
-  theme: ThemeMode
   projects: BriefProject[]
   activeId: string
   onOpenSidebar: () => void
@@ -65,9 +53,11 @@ interface HistorySidebarProps {
   onViewResponse?: (project: BriefProject) => void
 }
 
+const ROW_ACTION =
+  'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left transition-colors duration-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+
 export function HistorySidebar({
   open,
-  theme,
   projects,
   activeId,
   onOpenSidebar,
@@ -250,10 +240,8 @@ export function HistorySidebar({
     }
   }, [open, rendered, reducedMotion])
   const [renameDialog] = useState(() => createDialogController())
-  const [confirmDelete] = useState(() => createConfirm())
   const [targetProject, setTargetProject] = useState<BriefProject | null>(null)
   const [draftTitle, setDraftTitle] = useState('')
-  const [activeRowMenuId, setActiveRowMenuId] = useState<string | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
 
   const searchLayers: GlassSearchLayer[] = useMemo(
@@ -289,12 +277,10 @@ export function HistorySidebar({
     renameDialog.open()
   }
 
-  const askDelete = async (project: BriefProject) => {
-    setTargetProject(project)
-    const ok = await confirmDelete()
-    if (ok) {
-      onDeleteProject(project.id)
-    }
+  /** Runs a row action and closes its menu. */
+  const pick = (action: () => void) => () => {
+    setOpenMenuId(null)
+    action()
   }
 
   return (
@@ -422,77 +408,50 @@ export function HistorySidebar({
                           </div>
                         </button>
 
-                        {/* Mount WebGL GlassMenu only when hovered/focused/open so drawer opens with 0 list-row canvas lag */}
-                        <div
-                          className="shrink-0"
-                          onMouseEnter={() => setActiveRowMenuId(p.id)}
-                          onFocus={() => setActiveRowMenuId(p.id)}
-                        >
-                          {activeRowMenuId === p.id || openMenuId === p.id ? (
-                            <GlassMenu
-                              key={`${p.id}-${theme}`}
-                              tempo="quick"
-                              open={openMenuId === p.id}
-                              onOpenChange={(nextOpen) => setOpenMenuId(nextOpen ? p.id : null)}
-                            >
-                              <GlassButtonGroup
-                                size="sm"
-                                material="tinted"
-                                className={
-                                  theme === 'dark'
-                                    ? 'bg-[#1a1d24] text-neutral-400 hover:bg-[#272c36] hover:text-white'
-                                    : 'bg-white/90 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900'
-                                }
-                              >
-                                <GlassMenuTrigger asChild>
-                                  <GlassButtonGroupItem
-                                    aria-label={`Actions for ${p.title}`}
-                                    className="size-8 px-0"
-                                  >
-                                    <HugeiconsIcon icon={EllipsisIcon} />
-                                  </GlassButtonGroupItem>
-                                </GlassMenuTrigger>
-                              </GlassButtonGroup>
-                              <GlassMenuContent align="end">
-                                {hasPendingAnswers(p) && onViewResponse && (
-                                  <GlassMenuItem onSelect={() => onViewResponse(p)}>
-                                    <HugeiconsIcon icon={Message02Icon} />
-                                    View Response
-                                  </GlassMenuItem>
-                                )}
-                                <GlassMenuItem onSelect={() => openRename(p)}>
-                                  <HugeiconsIcon icon={PencilIcon} />
-                                  Rename
-                                </GlassMenuItem>
-                                <GlassMenuItem onSelect={() => onDuplicateProject(p.id)}>
-                                  <HugeiconsIcon icon={Copy01Icon} />
-                                  Duplicate
-                                </GlassMenuItem>
-                                <GlassMenuSeparator />
-                                <GlassMenuItem
-                                  destructive
-                                  disabled={projects.length <= 1}
-                                  onSelect={() => void askDelete(p)}
-                                >
-                                  <HugeiconsIcon icon={Delete02Icon} />
-                                  Delete
-                                </GlassMenuItem>
-                              </GlassMenuContent>
-                            </GlassMenu>
-                          ) : (
+                        {/* Row actions: a plain panel with a quick pop, like the navbar menu */}
+                        <Popover open={openMenuId === p.id} onOpenChange={(next) => setOpenMenuId(next ? p.id : null)}>
+                          <PopoverTrigger
+                            aria-label={`Actions for ${p.title}`}
+                            className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border border-black/[0.06] bg-white/90 text-neutral-500 transition-[background-color,color,scale] duration-150 hover:bg-neutral-100 hover:text-neutral-900 active:scale-95 dark:border-white/[0.08] dark:bg-[#1a1d24] dark:text-neutral-400 dark:hover:bg-[#272c36] dark:hover:text-white ${
+                              openMenuId === p.id ? 'bg-neutral-100 text-neutral-900 dark:bg-[#272c36] dark:text-white' : ''
+                            }`}
+                          >
+                            <HugeiconsIcon icon={EllipsisIcon} className="size-4" />
+                          </PopoverTrigger>
+                          <PopoverContent
+                            aria-label={`Actions for ${p.title}`}
+                            side="bottom"
+                            align="end"
+                            sideOffset={6}
+                            collisionPadding={12}
+                            className="z-50 flex w-44 origin-top-right flex-col rounded-2xl border border-black/[0.08] bg-white/95 p-1.5 text-[13px] font-medium text-neutral-800 shadow-[0_14px_36px_-14px_rgba(15,23,42,0.3)] backdrop-blur-xl outline-none transition-[opacity,scale] duration-150 ease-out data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 dark:border-white/10 dark:bg-neutral-900/95 dark:text-neutral-200"
+                          >
+                            {hasPendingAnswers(p) && onViewResponse && (
+                              <button type="button" onClick={pick(() => onViewResponse(p))} className={ROW_ACTION}>
+                                <HugeiconsIcon icon={Message02Icon} className="size-4 opacity-70" />
+                                View Response
+                              </button>
+                            )}
+                            <button type="button" onClick={pick(() => openRename(p))} className={ROW_ACTION}>
+                              <HugeiconsIcon icon={PencilIcon} className="size-4 opacity-70" />
+                              Rename
+                            </button>
+                            <button type="button" onClick={pick(() => onDuplicateProject(p.id))} className={ROW_ACTION}>
+                              <HugeiconsIcon icon={Copy01Icon} className="size-4 opacity-70" />
+                              Duplicate
+                            </button>
+                            <div className="mx-2 my-1 h-px bg-black/[0.07] dark:bg-white/10" />
                             <button
                               type="button"
-                              aria-label={`Actions for ${p.title}`}
-                              onClick={() => {
-                                setActiveRowMenuId(p.id)
-                                setOpenMenuId(p.id)
-                              }}
-                              className="grid size-8 cursor-pointer place-items-center rounded-full border border-black/[0.06] bg-white/90 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:border-white/[0.08] dark:bg-[#1a1d24] dark:text-neutral-400 dark:hover:bg-[#272c36] dark:hover:text-white"
+                              disabled={projects.length <= 1}
+                              onClick={pick(() => onDeleteProject(p.id))}
+                              className={`${ROW_ACTION} text-rose-600 hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:text-rose-400`}
                             >
-                              <HugeiconsIcon icon={EllipsisIcon} className="size-4" />
+                              <HugeiconsIcon icon={Delete02Icon} className="size-4" />
+                              Delete
                             </button>
-                          )}
-                        </div>
+                          </PopoverContent>
+                        </Popover>
                       </div>
                     )
                   })}
@@ -553,21 +512,6 @@ export function HistorySidebar({
         </GlassDialogContent>
       </GlassDialog>
 
-      {/* Delete Project Alert Dialog */}
-      <GlassDialog alert controller={confirmDelete.controller}>
-        <GlassDialogContent>
-          <GlassDialogTitle>Delete this brief?</GlassDialogTitle>
-          <GlassDialogDescription>
-            “{targetProject?.title}” and its follow-up history will be removed from this workspace.
-          </GlassDialogDescription>
-          <GlassDialogFooter>
-            <GlassDialogClose>Cancel</GlassDialogClose>
-            <GlassDialogClose variant="destructive" value="confirm">
-              Delete
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
     </>
   )
 }

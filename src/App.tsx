@@ -970,7 +970,6 @@ export function App() {
         <div className="flex min-h-dvh w-full">
           <HistorySidebar
             open={sidebarOpen}
-            theme={theme}
             projects={projects}
             activeId={activeProject.id}
             onOpenSidebar={() => setSidebarOpen(true)}
