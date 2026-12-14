@@ -996,7 +996,6 @@ export function App() {
             {activeProject.stage === 'composer' ? (
               <BriefComposer
                 key={activeProject.id}
-                profile={profile}
                 initialTitle={activeProject.title === 'New Client Brief' ? '' : activeProject.title}
                 initialClientName={activeProject.clientName}
                 initialText={activeProject.originalText}

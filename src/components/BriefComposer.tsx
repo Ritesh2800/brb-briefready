@@ -5,7 +5,6 @@ import {
   File01Icon,
   Image01Icon,
   Settings02Icon,
-  SparklesIcon,
 } from '@hugeicons/core-free-icons'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
@@ -17,10 +16,9 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { GuidedQuestionsDialog } from '@/components/GuidedQuestionsDialog'
 import { ACCEPTED_FILES, MAX_UPLOAD_BYTES } from '@/lib/briefsApi'
 import { SAMPLE_PRESETS } from '@/lib/samplePresets'
-import type { BriefAttachment, BriefProject, FreelancerProfile, GuidedAnswers } from '@/types/brief'
+import type { BriefAttachment, BriefProject, GuidedAnswers } from '@/types/brief'
 
 interface BriefComposerProps {
-  profile: FreelancerProfile
   initialTitle: string
   initialClientName: string
   initialText: string
@@ -67,7 +65,6 @@ const EXTRACT_NOTE: Record<BriefAttachment['extractStatus'], string | null> = {
 }
 
 export function BriefComposer({
-  profile,
   initialTitle,
   initialClientName,
   initialText,
@@ -203,11 +200,7 @@ export function BriefComposer({
       >
         {/* Editorial Header */}
         <div className="mb-6 text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.07] bg-white/90 px-3 py-1 font-mono text-[11px] text-neutral-600 shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:border-white/10 dark:bg-neutral-900/90 dark:text-neutral-300">
-            <HugeiconsIcon icon={SparklesIcon} className="size-3.5" />
-            {profile.discipline} · Intake Ready
-          </span>
-          <h1 className="mt-3.5 text-3xl font-semibold tracking-[-0.035em] text-neutral-950 sm:text-[40px] sm:leading-[1.08] dark:text-white">
+          <h1 className="text-3xl font-semibold tracking-[-0.035em] text-neutral-950 sm:text-[40px] sm:leading-[1.08] dark:text-white">
             Paste the client request.
             <span className="block font-normal text-neutral-400 dark:text-neutral-500">
               Clarify every detail before work begins.
