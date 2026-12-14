@@ -9,12 +9,18 @@ import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { GlassInput, GlassInputError } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { ProfileLinksDialog, type ProfileLinks } from '@/components/ProfileLinksDialog'
+import { DESIGNATION_OTHER_MAX, DESIGNATIONS } from '@/lib/professionalProfile'
 import type { Discipline, DraftTone, FreelancerProfile, TypicalClient } from '@/types/brief'
 
 interface AuthOnboardingProps {
   initialProfile: FreelancerProfile
-  /** Persists the onboarding answers (PATCH /api/profile). Rejects on failure. */
-  onSaveOnboarding: (profile: FreelancerProfile) => Promise<void>
+  /**
+   * Persists the onboarding answers (PATCH /api/profile). Rejects on failure. With
+   * `complete: false` the answers are saved but onboarding stays open (the final profile-links
+   * popup finishes it).
+   */
+  onSaveOnboarding: (profile: FreelancerProfile, options: { complete: boolean }) => Promise<void>
   /** Called after a successful save, inside the page sweep. */
   onComplete: (profile: FreelancerProfile, meta?: { source: 'signup' | 'login' }) => void
   onSignOut: () => void
@@ -48,6 +54,8 @@ const AUTH_INPUT_OPTICS = {
   shadowOffset: 6,
 }
 
+const DESIGNATION_OPTIONS = DESIGNATIONS.map((d) => ({ value: d, label: d }))
+
 const SWEEP_TO_WORKSPACE = ['#eef5f4', '#cde6e8', '#eff2e1', '#ffffff']
 
 /** Onboarding questions for a signed-in user who has not answered them yet. */
@@ -64,6 +72,16 @@ export function AuthOnboarding({
   const [services, setServices] = useState<string[]>(initialProfile.services)
   const [typicalClient, setTypicalClient] = useState<TypicalClient>(initialProfile.typicalClient)
   const [tone, setTone] = useState<DraftTone>(initialProfile.tone)
+  const [designation, setDesignation] = useState(initialProfile.designation)
+  const [designationOther, setDesignationOther] = useState(initialProfile.designationOther)
+  const [showErrors, setShowErrors] = useState(false)
+  const [linksOpen, setLinksOpen] = useState(false)
+
+  const designationError = !designation
+    ? 'Select your designation.'
+    : designation === 'Other' && !designationOther.trim()
+      ? 'Enter your designation.'
+      : null
 
   const toggleService = (service: string, checked: boolean) => {
     setServices((prev) =>
@@ -71,7 +89,7 @@ export function AuthOnboarding({
     )
   }
 
-  const buildProfile = (): FreelancerProfile => ({
+  const buildProfile = (links: ProfileLinks = initialProfile): FreelancerProfile => ({
     name: name.trim(),
     email: initialProfile.email,
     studioName: studioName.trim() || name.trim(),
@@ -79,6 +97,10 @@ export function AuthOnboarding({
     services: services.length ? services : ['Marketing Websites'],
     typicalClient,
     tone,
+    designation,
+    designationOther: designation === 'Other' ? designationOther.trim() : '',
+    fiverrUrl: links.fiverrUrl,
+    upworkUrl: links.upworkUrl,
     onboarded: true,
   })
 
@@ -173,6 +195,43 @@ export function AuthOnboarding({
                 </Field>
               </div>
 
+              {/* Designation (custom text when "Other") */}
+              <div className="flex flex-col gap-3">
+                <GlassSelect
+                  label="Your designation"
+                  placeholder="Select your designation"
+                  className="w-full"
+                  listClassName="max-h-[11.25rem]"
+                  value={designation || null}
+                  onValueChange={(val) => setDesignation(val ?? '')}
+                  options={DESIGNATION_OPTIONS}
+                />
+                {designation === 'Other' && (
+                  <Field name="designationOther" className="relative">
+                    <FieldLabel className="mb-1.5 block text-xs font-medium text-neutral-800">
+                      Your designation
+                    </FieldLabel>
+                    <GlassInput
+                      size="lg"
+                      tint={0.88}
+                      blur={8}
+                      optics={AUTH_INPUT_OPTICS}
+                      required
+                      maxLength={DESIGNATION_OTHER_MAX}
+                      placeholder="e.g. Motion Designer"
+                      value={designationOther}
+                      onValueChange={(v) => setDesignationOther(String(v))}
+                      className="w-full"
+                    />
+                  </Field>
+                )}
+                {showErrors && designationError && (
+                  <p role="alert" className="pl-1 text-xs font-medium text-rose-600">
+                    {designationError}
+                  </p>
+                )}
+              </div>
+
               {/* 1. Primary Discipline */}
               <GlassSelect
                 label="1. Primary discipline"
@@ -243,33 +302,42 @@ export function AuthOnboarding({
               {/* Enter workspace with GlassActionButton + sweepPage */}
               <div className="mt-2 flex items-center justify-end gap-3 border-t border-black/[0.06] pt-5">
                 <GlassActionButton
-                  aria-label="Enter Clarifi"
+                  aria-label="Continue"
                   size="lg"
                   material="tinted"
                   className="bg-neutral-950 text-white"
                   pendingLabel="Saving"
-                  successLabel="Ready"
                   errorLabel="Try again"
+                  resetKey={linksOpen}
                   onAction={async () => {
+                    setShowErrors(true)
                     if (!name.trim()) throw new Error('Enter your name to continue.')
-                    await onSaveOnboarding(buildProfile())
+                    if (designationError) throw new Error(designationError)
+                    // Keep the answers (so a refresh does not lose them), but leave onboarding
+                    // open until the final profile-links step is saved or skipped.
+                    await onSaveOnboarding(buildProfile(), { complete: false })
+                    setLinksOpen(true)
                   }}
                   onActionError={(error) =>
                     toast.error(error instanceof Error ? error.message : 'Could not save your profile')
                   }
-                  sweep={{
-                    from: 'center',
-                    colors: SWEEP_TO_WORKSPACE,
-                    change: () => onComplete(buildProfile(), { source: 'signup' }),
-                  }}
                 >
-                  Enter Clarifi
+                  Continue
                 </GlassActionButton>
               </div>
             </div>
           </motion.div>
         </AnimatePresence>
       </div>
+
+      <ProfileLinksDialog
+        open={linksOpen}
+        onDismiss={() => setLinksOpen(false)}
+        initial={{ fiverrUrl: initialProfile.fiverrUrl, upworkUrl: initialProfile.upworkUrl }}
+        onFinish={(links) => onSaveOnboarding(buildProfile(links), { complete: true })}
+        onDone={(links) => onComplete(buildProfile(links), { source: 'signup' })}
+        sweepColors={SWEEP_TO_WORKSPACE}
+      />
     </div>
   )
 }

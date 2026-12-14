@@ -21,6 +21,7 @@ import { ProfileView } from '@/components/ProfileView'
 import { ProjectTrackersSection } from '@/components/ProjectTrackersSection'
 import { ResetPasswordView } from '@/components/ResetPasswordView'
 import { SplitReviewStage } from '@/components/SplitReviewStage'
+import { TasteMatchCard } from '@/components/TasteMatchCard'
 import {
   DEFAULT_PROFILE,
   fetchMe,
@@ -482,8 +483,8 @@ export function App() {
   // Auth / profile
   // ---------------------------------------------------------------------------
 
-  const saveProfile = async (nextProfile: FreelancerProfile) => {
-    const saved = await updateProfile(toProfilePatch(nextProfile))
+  const saveProfile = async (nextProfile: FreelancerProfile, { completeOnboarding = true } = {}) => {
+    const saved = await updateProfile(toProfilePatch(nextProfile, { completeOnboarding }))
     return { ...nextProfile, name: saved.full_name ?? nextProfile.name, onboarded: saved.onboarding_completed }
   }
 
@@ -933,8 +934,8 @@ export function App() {
         <AuthOnboarding
           key={userId ?? 'anon'}
           initialProfile={profile}
-          onSaveOnboarding={async (next) => {
-            await saveProfile(next)
+          onSaveOnboarding={async (next, { complete }) => {
+            await saveProfile(next, { completeOnboarding: complete })
           }}
           onComplete={handleCompleteOnboarding}
           onSignOut={() => void handleSignOut()}
@@ -1021,6 +1022,13 @@ export function App() {
                   onUpdateDraft={(patch) => patchProject(activeProject.id, patch, patch)}
                   onOpenFormPreview={() => handleNavigate('form-preview')}
                   onViewResponse={() => handleViewResponse(activeProject.id)}
+                />
+
+                <TasteMatchCard
+                  key={activeProject.id}
+                  project={activeProject}
+                  theme={theme}
+                  onChangeTheme={handleChangeTheme}
                 />
 
                 <ProjectTrackersSection project={activeProject} onToggleTodo={handleToggleTodo} />
