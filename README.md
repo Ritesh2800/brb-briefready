@@ -12,7 +12,7 @@ Clarifi (formerly *BriefReady*) reads a client's chat or email, shows what they 
 
 No account needed to try it. Paste a client message on the home page or pick one of the samples.
 
-**New in v1.12:** reviews that [stream in live](#4-review-what-was-said-what-is-vague-and-what-is-missing), [Google Meet mode](#google-meet-mode) in the Chrome extension, [Taste Match](#9-check-you-and-your-client-agree-taste-match) and briefs that [name themselves](#3-paste-the-clients-request). See [what's new](#whats-new).
+**New in v1.12:** [Clarifi for Chrome](#chrome-extension), now with [Google Meet mode](#google-meet-mode), plus reviews that [stream in live](#4-review-what-was-said-what-is-vague-and-what-is-missing), [Taste Match](#9-check-you-and-your-client-agree-taste-match) and briefs that [name themselves](#3-paste-the-clients-request). See [what's new](#whats-new).
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)](https://react.dev/)
@@ -48,10 +48,11 @@ No account needed to try it. Paste a client message on the home page or pick one
 
 ## What's new
 
-v1.12.0 is the production release of the web app at [clarifi.cv](https://clarifi.cv/) and of the Chrome extension ([download](../../releases/latest)).
+v1.12.1 is the production release of the web app at [clarifi.cv](https://clarifi.cv/) and of the Chrome extension, **Clarifi for Chrome**, now with Google Meet mode ([download](../../releases/latest)).
 
 | Version | What changed |
 | --- | --- |
+| **v1.12.1** | The extension is now called **Clarifi for Chrome** (1.12.1) |
 | **v1.12** | Production Chrome extension 1.12.0, this README and the [90-second tour](https://github.com/Ritesh2800/brb-briefready/releases/download/v1.12.0/clarifi-explainer.mp4) |
 | **v1.11** | Untitled briefs [name themselves](#3-paste-the-clients-request) from the client's request; Clarifi mascot favicon |
 | **v1.10** | Quicker row menu in the brief history; deleting a brief is one click |
@@ -176,7 +177,7 @@ Every brief is saved automatically, edits included. The **Brief History** sideba
 
 ## Chrome extension
 
-Client requests rarely arrive in Clarifi. They arrive in Gmail, on Fiverr and Upwork, in Slack or LinkedIn. The Clarifi extension brings the review to wherever the message is: select it, right-click, choose **Send to Clarifi**, and the full review opens in Chrome's side panel next to the page.
+Client requests rarely arrive in Clarifi. They arrive in Gmail, on Fiverr and Upwork, in Slack or LinkedIn. **Clarifi for Chrome** brings the review to wherever the message is: select it, right-click, choose **Send to Clarifi**, and the full review opens in Chrome's side panel next to the page.
 
 <img src="docs/screenshots/extension-side-panel.jpg" alt="A client's email selected on the left, with the Clarifi side panel on the right showing the same message with stated phrases highlighted green and vague phrases amber" width="100%" />
 
@@ -199,12 +200,12 @@ It's the same review the workspace gives, with your freelancer profile and tone:
 
 ### Install
 
-The extension isn't on the Chrome Web Store yet. Install it from a release (the current version is **1.12.0**):
+The extension isn't on the Chrome Web Store yet. Install it from a release (the current version is **1.12.1**):
 
-1. Download **`clarifi-extension.zip`** from the [latest release](../../releases/latest) and unzip it.
+1. Download **`clarifi-for-chrome.zip`** from the [latest release](../../releases/latest) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the unzipped `clarifi-extension` folder.
-4. Pin Clarifi from the puzzle-piece menu to keep the toolbar button handy.
+3. Click **Load unpacked** and choose the unzipped `clarifi-for-chrome` folder.
+4. Pin Clarifi for Chrome from the puzzle-piece menu to keep the toolbar button handy.
 
 Keep the folder: Chrome loads the extension from it. Chrome 116 or newer is required. To update, replace the folder's contents with the new release and click the reload icon on Clarifi's card in `chrome://extensions`.
 

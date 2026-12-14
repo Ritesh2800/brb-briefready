@@ -1,4 +1,4 @@
-# Clarifi Chrome extension
+# Clarifi for Chrome
 
 The extension has two modes:
 
@@ -11,8 +11,8 @@ You need a Clarifi account ([clarifi.cv](https://clarifi.cv/)). Every review is 
 
 ### From a GitHub release (recommended)
 
-1. Download `clarifi-extension.zip` from the repository's [latest release](../../../releases/latest).
-2. Unzip it. You get a `clarifi-extension` folder containing `manifest.json`.
+1. Download `clarifi-for-chrome.zip` from the repository's [latest release](../../../releases/latest).
+2. Unzip it. You get a `clarifi-for-chrome` folder containing `manifest.json`.
 3. Open `chrome://extensions` in Chrome.
 4. Turn on **Developer mode** (top right).
 5. Click **Load unpacked** and pick the unzipped folder.
