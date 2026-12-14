@@ -17,11 +17,6 @@ import {
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
 } from '@/components/liquid-glass'
-import {
-  GlassPopupContext,
-  GlassPopupSurface,
-  useGlassPopup,
-} from '@/components/liquid-glass/glass-popup'
 import { sweepToggleTheme, type ThemeMode } from '@/lib/themeSweep'
 
 export type NavRoute = 'workspace' | 'history' | 'form-preview' | 'profile'
@@ -67,8 +62,6 @@ export function Navbar({
   onSignOut,
 }: NavbarProps) {
   // Play a cheerful expression whenever scrolling toggles into or out of the hexagon state
-  // Select-style gooey stretch animation (liquid neck stretch -> snap -> jolt, and smooth retract on close)
-  const menuPopup = useGlassPopup({ opening: 'stretch', liveReflection: true })
   const [menuOpen, setMenuOpen] = useState(false)
   const [hexExprTick, setHexExprTick] = useState(0)
   const [scrolled, setScrolled] = useState(() =>
@@ -146,7 +139,6 @@ export function Navbar({
       <div ref={setClusterRef} className="pointer-events-auto flex min-w-0 justify-end">
         {/* Right Action Pill Group wrapped in Select-style gooey stretch Liquid Glass Popover */}
         <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-          <GlassPopupContext.Provider value={menuPopup}>
             <div ref={setMenuGroupEl} className="inline-flex">
               <GlassButtonGroup
                 aria-label="Navigation controls"
@@ -207,12 +199,12 @@ export function Navbar({
                     >
                       <span aria-hidden className="relative flex size-5 flex-col items-center justify-center">
                         <span
-                          className={`block h-[1.5px] w-4 rounded-full bg-current transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${
+                          className={`block h-[1.5px] w-4 rounded-full bg-current transition-transform duration-[160ms] ease-[cubic-bezier(.3,.9,.3,1)] ${
                             menuOpen ? 'translate-y-[0.75px] rotate-45' : '-translate-y-[2.75px]'
                           }`}
                         />
                         <span
-                          className={`block h-[1.5px] w-4 rounded-full bg-current transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] ${
+                          className={`block h-[1.5px] w-4 rounded-full bg-current transition-transform duration-[160ms] ease-[cubic-bezier(.3,.9,.3,1)] ${
                             menuOpen ? '-translate-y-[0.75px] -rotate-45' : 'translate-y-[2.75px]'
                           }`}
                         />
@@ -260,21 +252,17 @@ export function Navbar({
               </GlassButtonGroup>
             </div>
 
-            {/* Gooey Select-style Liquid Glass Menu Popover aligned cleanly vertically with the navbar pill */}
+            {/* Menu: a plain frosted panel with a quick pop, aligned under the navbar pill */}
             <PopoverContent
-              data-glass-popup=""
-              data-glass-skip=""
               aria-label="Main menu"
               anchor={menuGroupEl}
               side="bottom"
               align="end"
               sideOffset={12}
               collisionPadding={16}
-              className="group/glass z-50 w-[min(23.5rem,calc(100vw-2rem))] rounded-[26px] p-4 text-neutral-950 outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-950 dark:text-white"
+              className="z-50 w-[min(23.5rem,calc(100vw-2rem))] origin-top-right rounded-[26px] border border-black/[0.08] bg-white/90 p-4 text-neutral-950 shadow-[0_18px_48px_-18px_rgba(15,23,42,0.3)] backdrop-blur-xl outline-none transition-[opacity,scale] duration-150 ease-out data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 dark:border-white/10 dark:bg-neutral-950/90 dark:text-white"
             >
-              <GlassPopupSurface popup={menuPopup} />
-              <GlassPopupContext.Provider value={null}>
-                <div data-glass-list="" className="no-scrollbar flex max-h-[calc(100dvh-6rem)] flex-col gap-2 overflow-y-auto">
+                <div className="no-scrollbar flex max-h-[calc(100dvh-6rem)] flex-col gap-2 overflow-y-auto">
                   <div className="flex items-center justify-end px-1">
                     <button
                       type="button"
@@ -398,9 +386,7 @@ export function Navbar({
                     <span className="font-mono opacity-60">Esc to close</span>
                   </div>
                 </div>
-              </GlassPopupContext.Provider>
             </PopoverContent>
-          </GlassPopupContext.Provider>
         </Popover>
       </div>
     </header>
