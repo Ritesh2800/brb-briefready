@@ -55,6 +55,24 @@
     overflow-x: clip;
   }
 
+  /* Browser autofill: keep the field's own look (no tinted box, no font swap) on the glass inputs. */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active {
+    -webkit-text-fill-color: currentColor;
+    caret-color: currentColor;
+    -webkit-box-shadow: 0 0 0 1000px transparent inset;
+    box-shadow: 0 0 0 1000px transparent inset;
+    transition: background-color 9999s ease-out 0s, color 9999s ease-out 0s;
+    font: inherit;
+  }
+  input:-webkit-autofill::first-line {
+    font-family: var(--font-sans);
+    font-size: inherit;
+    font-weight: inherit;
+  }
+
   html::-webkit-scrollbar {
     width: 5px;
     height: 5px;
