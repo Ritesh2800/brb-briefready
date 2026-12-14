@@ -16,7 +16,7 @@ import type {
 import { TRACKER_CATEGORIES } from '@/types/brief'
 import { cleanTitle, titleFromText } from '@/lib/briefTitle'
 
-import { buildChecklist, type ChecklistItem } from './checklist'
+import { buildChecklist, isOffLimitsQuestion, type ChecklistItem } from './checklist'
 import { aiConfigured, chatJson } from './ai'
 import type { ChatMessage } from './openrouter'
 import { parsePartialObject } from './partialJson'
@@ -155,15 +155,16 @@ Your job is to separate what the client CONFIRMED from what is UNCLEAR and what 
 Hard rules:
 1. Every "quote" must be copied VERBATIM from one of the client sources (exact words, same order, no paraphrasing, no added words). Keep quotes short: the smallest phrase that proves the point (usually 2-15 words). A server checks every quote; anything that is not found word-for-word is thrown away.
 2. "confirmed": only facts the client explicitly stated (a named page/feature, a date, an amount, a platform, an asset they will provide, a decision). Never infer. If you are not sure, it is not confirmed.
-3. "unclear": wording that sounds like a requirement but is subjective or open to interpretation ("modern", "simple", "ASAP", "flexible", "reasonable budget"...). Quote the vague phrase, explain the ambiguity in one sentence, and write one short, friendly question that would settle it.
+3. "unclear": wording that sounds like a requirement but is subjective or open to interpretation ("modern", "simple", "ASAP", "flexible", "fast-loading"...). Quote the vague phrase, explain the ambiguity in one sentence, and write one short, friendly question that would settle it.
 4. "checklist": return exactly one entry for EVERY checklist key you are given. status "confirmed" only if a client source explicitly settles it, with the verbatim quote that proves it; otherwise status "missing" with quote "". "note" is one short sentence (what was stated, or what is missing).
-5. "other_missing": up to 3 important decisions not covered by the checklist that the client never mentioned but this specific project clearly needs. Never repeat checklist items. Use [] if nothing important.
+5. "other_missing": up to 3 important technical decisions not covered by the checklist that the client never mentioned but this specific project clearly needs (a feature's behaviour, data, integrations, platform, performance, accessibility, file formats...). Never repeat checklist items. Use [] if nothing important.
 6. Later follow-up rounds can settle things that were unclear or missing earlier: use the newest information.
 7. Images and freelancer notes are context only: they can inform questions but can never be quoted or used as confirmation.
 8. draft_intro: 1-2 sentences opening a message from the freelancer to the client, in the freelancer's tone, before a numbered list of questions. draft_closing: 1-2 sentences closing it (next step). Plain text, no placeholders like [Name], no markdown, do not list the questions.
 9. round_summary: one sentence on what the latest client message settled (or "Initial analysis." for the first round).
 10. Write titles in plain words (max ~8 words). Do not invent client names, dates, prices or facts.
-11. brief_title (only when the schema asks for it): a 2-6 word Title Case name for this project, saying what is being made and for whom or what, e.g. "Bakery Website Redesign" or "Fitness App Onboarding Flow". No quotes, no trailing punctuation, no words like "Brief" or "Request".`
+11. Every "question" (in "unclear" and "other_missing") must be about the technical side of the work only: deliverables, features and how they behave, content and assets, platform / tech stack, hosting, integrations, devices, file formats, design direction and references, technical constraints and the delivery date. NEVER ask about budget, price, cost or payment, the client's business goals, revenue, target audience or customers, marketing, who approves or signs off, team size or stakeholders, revision rounds, or how the client feels. If a vague phrase is only about money or business (e.g. "reasonable budget"), leave it out of "unclear".
+12. brief_title (only when the schema asks for it): a 2-6 word Title Case name for this project, saying what is being made and for whom or what, e.g. "Bakery Website Redesign" or "Fitness App Onboarding Flow". No quotes, no trailing punctuation, no words like "Brief" or "Request".`
 
 function buildPrompt(input: AnalyzeInput, sources: QuoteSource[], checklist: ChecklistItem[]): ChatMessage[] {
   const { profile, guided } = input
@@ -626,6 +627,7 @@ function assembleFromModel(
   }
 
   for (const u of out.unclear) {
+    if (isOffLimitsQuestion(u.title, u.question)) continue
     const q = verifyQuote(sources, u.quote)
     if (!q) {
       dropped++
@@ -641,7 +643,7 @@ function assembleFromModel(
     })
   }
 
-  for (const m of out.other_missing.slice(0, 3)) {
+  for (const m of out.other_missing.filter((x) => !isOffLimitsQuestion(x.title, x.question)).slice(0, 3)) {
     b.missing({
       category: m.category,
       title: m.title.trim(),

@@ -100,7 +100,7 @@ const TUTORIAL_STEPS: TutorialStepConfig[] = [
     targetSelector: '[data-tutorial-target="review-missing"]',
     leadText: "Scope gaps the client didn't mention.",
     continuationText:
-      'Missing essentials like target launch dates, budget range, content ownership, or sign-off.',
+      'Missing technical essentials like the feature list, integrations, content ownership, or the delivery date.',
     accentColor: '#f43f5e',
     accentGlow: 'rgba(244, 63, 94, 0.2)',
     dotClass: 'bg-rose-500',

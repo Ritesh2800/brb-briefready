@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 
+import { DEMO_LOCKED_MESSAGE, isDemoEmail } from '@/lib/demoAccess'
 import { getOrigin } from '@/lib/http'
 import { ATTACHMENT_BUCKET } from '@/lib/server/attachments'
 import { jsonError, requireUser } from '@/lib/server/briefs'
@@ -16,6 +17,7 @@ const EmailChange = z.object({ email: z.email('Enter a valid email address.').tr
 export async function PATCH(request: NextRequest) {
   const auth = await requireUser()
   if (auth.error) return auth.error
+  if (isDemoEmail(auth.email)) return jsonError(403, 'demo_locked', DEMO_LOCKED_MESSAGE)
 
   let body: unknown
   try {
@@ -50,6 +52,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE() {
   const auth = await requireUser()
   if (auth.error) return auth.error
+  if (isDemoEmail(auth.email)) return jsonError(403, 'demo_locked', DEMO_LOCKED_MESSAGE)
 
   const { data: files, error: listError } = await auth.supabase
     .from('brief_attachments')

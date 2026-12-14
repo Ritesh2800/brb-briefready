@@ -43,18 +43,6 @@ const MCQ_BLUEPRINTS: McqBlueprint[] = [
     ],
   },
   {
-    pattern: /\b(budget|pricing|cost|invest|payment)\b/i,
-    category: 'Deliverables & Scope',
-    helperText: 'Lets the scope and level of polish match your plans.',
-    placeholder: 'Your budget range or payment preference (optional)...',
-    options: [
-      { id: 'fixed', label: 'We have a set budget', hint: 'Share the range below' },
-      { id: 'milestones', label: 'Prefer paying per milestone' },
-      { id: 'recommend', label: 'Recommend a scope and quote for us' },
-      { id: 'undecided', label: 'Still deciding' },
-    ],
-  },
-  {
     pattern: /\b(pages?|screens?|views?|sitemap|templates?)\b/i,
     category: 'Deliverables & Scope',
     helperText: 'Defines the exact scope so nothing surprises anyone mid-project.',
@@ -91,14 +79,30 @@ const MCQ_BLUEPRINTS: McqBlueprint[] = [
     ],
   },
   {
-    pattern: /\b(sign-?off|approv|revisions?|decision-?maker|stakeholder)\b/i,
-    category: 'Constraints & Assets',
-    helperText: 'Keeps feedback rounds predictable.',
-    placeholder: 'Names/roles of anyone joining reviews (optional)...',
+    pattern: /\b(devices?|browsers?|desktop|tablet|mobile)\b/i,
+    category: 'Deliverables & Scope',
+    helperText: 'Sets which screens and browsers get designed and tested.',
+    placeholder: 'Specific devices, browsers or mobile-only behaviour (optional)...',
+    allowMultiple: true,
     options: [
-      { id: 'solo', label: 'Just me — fast direct sign-off' },
-      { id: 'partners', label: '2–3 co-founders / core partners' },
-      { id: 'committee', label: 'Wider team or leadership review' },
+      { id: 'desktop', label: 'Desktop' },
+      { id: 'mobile', label: 'Mobile phones' },
+      { id: 'tablet', label: 'Tablets' },
+      { id: 'legacy', label: 'Older browsers need support too' },
+    ],
+  },
+  {
+    pattern: /\b(integrat\w*|connect to|crm|analytics|api|third-party)\b/i,
+    category: 'Constraints & Assets',
+    helperText: 'Lets the right connections be planned before the build starts.',
+    placeholder: 'Name the tools or services, with links if handy (optional)...',
+    allowMultiple: true,
+    options: [
+      { id: 'crm', label: 'CRM or email marketing tool' },
+      { id: 'analytics', label: 'Analytics / tracking' },
+      { id: 'payments', label: 'Payments' },
+      { id: 'custom-api', label: 'Our own API or database' },
+      { id: 'none', label: 'Nothing to connect' },
     ],
   },
 ]
@@ -116,7 +120,7 @@ const MAX_ANSWERS = 20
 
 /**
  * Turns the brief's open questions into the client questionnaire: known topics become multiple choice
- * (with an optional note), everything else an open text answer. Two or three optional standard
+ * (with an optional note), everything else an open text answer. Up to three optional, technical
  * "extra" questions follow (fixed wording, skipped when the brief already covers the topic), as long
  * as there is room.
  */
@@ -153,36 +157,37 @@ export function buildQuestionnaire(questions: QuestionSeed[]): InteractiveQuesti
   })
 
   const asked = questions.map((q) => q.question).join(' ')
-  const deepDives: InteractiveQuestion[] = [
-    {
-      id: 'deep-impression',
+  const deepDives: InteractiveQuestion[] = []
+  if (!/\b(existing|current) (site|website|app|setup|files|code)\b|\b(migrat\w*|redesign|rebuild)\b/i.test(asked)) {
+    deepDives.push({
+      id: 'deep-existing',
       kind: 'mcq',
-      prompt: 'When someone sees the finished project for 5 seconds, what should click immediately?',
-      helperText: 'Pick up to 2 priorities that define success for this release.',
-      category: 'Goals & Audience',
+      prompt: 'Is there anything existing this builds on?',
+      helperText: 'Tells whether the work starts from scratch or has to fit something already live.',
+      category: 'Constraints & Assets',
       source: 'extra',
       required: false,
       allowMultiple: true,
       allowCustomInput: true,
-      placeholder: 'Or describe the ideal visitor reaction in one sentence...',
+      placeholder: 'Links to the current site, repo, Figma or files (optional)...',
       options: [
-        { id: 'trust', label: 'Instant craft & credibility' },
-        { id: 'conversion', label: 'Crystal-clear path to reach out / book' },
-        { id: 'differentiation', label: 'Unmistakably different from competitors' },
-        { id: 'clarity', label: 'Zero confusion about what we offer' },
+        { id: 'scratch', label: 'Starting from scratch' },
+        { id: 'site', label: 'A current website or app to redesign or migrate' },
+        { id: 'design', label: 'Existing designs or a Figma file' },
+        { id: 'code', label: 'An existing codebase or CMS to extend' },
       ],
-    },
-    {
-      id: 'deep-references',
-      kind: 'text',
-      prompt: 'Any reference links you admire — or anything from your current setup you want to avoid repeating?',
-      helperText: 'Optional, but it speeds up the first round a lot.',
-      category: 'Goals & Audience',
-      source: 'extra',
-      required: false,
-      placeholder: 'e.g. “Love linear.app’s typography; avoid cluttered stock photos or slow popups.”',
-    },
-  ]
+    })
+  }
+  deepDives.push({
+    id: 'deep-references',
+    kind: 'text',
+    prompt: 'Any reference links you admire — or anything from your current setup you want to avoid repeating?',
+    helperText: 'Optional, but it speeds up the first round a lot.',
+    category: 'Goals & Audience',
+    source: 'extra',
+    required: false,
+    placeholder: 'e.g. “Love linear.app’s typography; avoid cluttered stock photos or slow popups.”',
+  })
   if (!/\b(cms|handoff|maintain|update|hosting|analytics)\b/i.test(asked)) {
     deepDives.push({
       id: 'deep-handoff',

@@ -12,6 +12,8 @@ Clarifi (formerly *BriefReady*) reads a client's chat or email, shows what they 
 
 No account needed to try it. Paste a client message on the home page or pick one of the samples.
 
+**Judges:** sign in with the demo account (valid until **21 Dec 2026**): click *Judging Clarifi?* on the home page for one-click sign-in, or log in with `judge@clarifi.cv` / `Clarifi-Judge-2026`.
+
 **New in v1.12:** [Clarifi for Chrome](#chrome-extension), now with [Google Meet mode](#google-meet-mode), plus reviews that [stream in live](#4-review-what-was-said-what-is-vague-and-what-is-missing), [Taste Match](#9-check-you-and-your-client-agree-taste-match) and briefs that [name themselves](#3-paste-the-clients-request). See [what's new](#whats-new).
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
@@ -23,9 +25,9 @@ No account needed to try it. Paste a client message on the home page or pick one
 [![OpenRouter](https://img.shields.io/badge/AI_fallback-OpenRouter-6566F1)](https://openrouter.ai/)
 [![Vercel](https://img.shields.io/badge/Hosted_on-Vercel-000000?logo=vercel&logoColor=white)](https://clarifi.cv/)
 
-<a href="https://github.com/Ritesh2800/brb-briefready/releases/download/v1.12.0/clarifi-explainer.mp4"><img src="docs/media/clarifi-teaser.gif" alt="Clarifi in motion: a vague client message, the Clarifi logo, then the live AI review highlighting stated phrases green and vague ones amber" width="100%" /></a>
+<a href="https://github.com/Ritesh2800/brb-briefready/blob/main/docs/media/clarifi-explainer.mp4"><img src="docs/media/clarifi-teaser.gif" alt="Clarifi in motion: a vague client message, the Clarifi logo, then the live AI review highlighting stated phrases green and vague ones amber" width="100%" /></a>
 
-**[▶ Watch the 90-second tour (MP4)](https://github.com/Ritesh2800/brb-briefready/releases/download/v1.12.0/clarifi-explainer.mp4)**
+**[▶ Watch the 90-second tour (MP4)](https://github.com/Ritesh2800/brb-briefready/blob/main/docs/media/clarifi-explainer.mp4)**
 
 </div>
 
@@ -48,12 +50,13 @@ No account needed to try it. Paste a client message on the home page or pick one
 
 ## What's new
 
-v1.12.1 is the production release of the web app at [clarifi.cv](https://clarifi.cv/) and of the Chrome extension, **Clarifi for Chrome**, now with Google Meet mode ([download](../../releases/latest)).
+v1.13.0 keeps every suggested client question technical (no budget, business-goal or sign-off questions) and adds a one-week judge demo account. v1.12.1 is the production release of the web app at [clarifi.cv](https://clarifi.cv/) and of the Chrome extension, **Clarifi for Chrome**, now with Google Meet mode ([download](../../releases/latest)).
 
 | Version | What changed |
 | --- | --- |
+| **v1.13** | Client questions stick to the technical scope; one-click judge demo account until 21 Dec 2026; the 90-second tour plays in the browser |
 | **v1.12.1** | The extension is now called **Clarifi for Chrome** (1.12.1) |
-| **v1.12** | Production Chrome extension 1.12.0, this README and the [90-second tour](https://github.com/Ritesh2800/brb-briefready/releases/download/v1.12.0/clarifi-explainer.mp4) |
+| **v1.12** | Production Chrome extension 1.12.0, this README and the [90-second tour](https://github.com/Ritesh2800/brb-briefready/blob/main/docs/media/clarifi-explainer.mp4) |
 | **v1.11** | Untitled briefs [name themselves](#3-paste-the-clients-request) from the client's request; Clarifi mascot favicon |
 | **v1.10** | Quicker row menu in the brief history; deleting a brief is one click |
 | **v1.9** | Project History as a date-sorted list; a diagonal light/dark theme beam |
@@ -125,7 +128,7 @@ The original message stays on screen with every phrase the review relies on high
 
 - **Confirmed**: stated in the request, with the client's exact words as proof.
 - **Unclear**: mentioned, but vague ("modern", "simple and clean", "ASAP").
-- **Missing**: a decision the project needs that the client never mentioned (deadline, budget, who provides content and so on).
+- **Missing**: a decision the project needs that the client never mentioned (features, integrations, deadline, who provides content and so on).
 
 The review streams in while the AI writes it ("AI is writing the review…"): the first cards appear in about a second, the full board in a few seconds, and every card's quote is checked before it is shown.
 
@@ -259,7 +262,7 @@ flowchart LR
 ```
 
 1. **Pre-pass.** Fast rules flag vague wording ("modern", "ASAP", "simple") and pick out concrete values such as dates, prices and counts.
-2. **Scope checklist.** Based on the freelancer's services, Clarifi builds the list of decisions the project needs: deliverables, deadline, budget, content ownership, revisions and sign-off, platform and so on.
+2. **Scope checklist.** Based on the freelancer's services, Clarifi builds the list of decisions the project needs: deliverables, features, integrations, devices, deadline, content ownership, platform and so on. The questions stay technical: Clarifi never asks the client about budget, business goals or sign-off.
 3. **AI review.** ASI:One (falling back to a model on OpenRouter) reads the message and returns strictly typed JSON. It sorts each point into Confirmed or Unclear with a verbatim quote, and resolves every checklist item. [Zod](https://zod.dev/) rejects any malformed output.
 4. **Quote verification.** The server checks each quote against the client's text. Anything it can't find is discarded, and any checklist item without a verified quote becomes **Missing / To be confirmed**.
 5. **Streaming.** The answer streams back as it is written. Each finished card is verified and sent to the browser straight away (as NDJSON), so the board fills in live. When the title is blank, the brief's name comes first.

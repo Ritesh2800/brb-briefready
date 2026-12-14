@@ -9,6 +9,7 @@ import { EditableDraftSection } from '@/components/EditableDraftSection'
 import { ProjectTrackersSection } from '@/components/ProjectTrackersSection'
 import { SplitReviewStage } from '@/components/SplitReviewStage'
 import { analyzeDemo, DemoApiError, toDemoProject, type DemoAnalysis } from '@/lib/demoApi'
+import { DEMO_EXPIRES_LABEL, isDemoActive } from '@/lib/demoAccess'
 import { DEMO_SAMPLES, type DemoSample } from '@/lib/demoSamples'
 import { syncReviewItemMove, toggleTodoItem } from '@/lib/reviewMoves'
 import type { BriefItemStatus, BriefProject } from '@/types/brief'
@@ -197,7 +198,7 @@ export function DemoChat({ onSignedIn, authRequest }: DemoChatProps) {
         }`}
       >
         {empty ? (
-          <EmptyState onPick={pick} disabled={thinking} composer={composer} />
+          <EmptyState onPick={pick} disabled={thinking} composer={composer} onJudge={() => openAuth('login')} />
         ) : (
           <div className="flex flex-col gap-10">
             {turns.map((turn) =>
@@ -282,13 +283,26 @@ function EmptyState({
   onPick,
   disabled,
   composer,
+  onJudge,
 }: {
   onPick: (sample: DemoSample) => void
   disabled: boolean
   composer: ReactNode
+  onJudge: () => void
 }) {
   return (
     <div className="flex flex-col items-center text-center">
+      {isDemoActive() && (
+        <button
+          type="button"
+          onClick={onJudge}
+          className="mb-6 inline-flex cursor-pointer items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3.5 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200 dark:hover:bg-amber-400/15"
+        >
+          <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />
+          Judging Clarifi? Use the demo account (until {DEMO_EXPIRES_LABEL})
+          <span aria-hidden>→</span>
+        </button>
+      )}
       <ClarifiHexagon size={44} />
       <h1 className="mt-5 text-3xl font-semibold tracking-[-0.03em] text-balance sm:text-4xl">
         See what your client didn&apos;t say.

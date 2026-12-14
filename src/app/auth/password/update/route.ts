@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { DEMO_LOCKED_MESSAGE, isDemoEmail } from "@/lib/demoAccess";
 import { createClient } from "@/lib/supabase/server";
 
 const Body = z
@@ -22,6 +23,9 @@ export async function POST(request: NextRequest) {
       { error: "unauthorized", message: "Your session expired. Request a new reset link." },
       { status: 401 },
     );
+  }
+  if (isDemoEmail(user.email)) {
+    return NextResponse.json({ error: "demo_locked", message: DEMO_LOCKED_MESSAGE }, { status: 403 });
   }
 
   let body: unknown;

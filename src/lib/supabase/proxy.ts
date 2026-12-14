@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isDemoActive, isDemoEmail } from "@/lib/demoAccess";
 import { getSupabaseEnv, hasSupabaseEnv } from "@/lib/env";
 
 /**
@@ -30,7 +31,12 @@ export async function updateSession(request: NextRequest) {
   });
 
   // Must run before anything else: triggers token refresh if needed.
-  await supabase.auth.getClaims();
+  const { data } = await supabase.auth.getClaims();
+
+  // The judge demo account only works for its week: end any session still open after that.
+  if (isDemoEmail(data?.claims?.email as string | undefined) && !isDemoActive()) {
+    await supabase.auth.signOut();
+  }
 
   return response;
 }

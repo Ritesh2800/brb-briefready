@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getOrigin } from "@/lib/http";
+import { DEMO_EXPIRED_MESSAGE, isDemoActive, isDemoEmail } from "@/lib/demoAccess";
 import { createClient } from "@/lib/supabase/server";
 
 const Body = z.discriminatedUnion("mode", [
@@ -50,8 +51,14 @@ export async function POST(request: NextRequest) {
   const parsed = Body.safeParse(body);
   if (!parsed.success) return fail(400, parsed.error.issues[0]?.message ?? "Check your details.");
 
-  const supabase = await createClient();
   const input = parsed.data;
+  if (isDemoEmail(input.email)) {
+    // The judge account exists already: never sign it up again, and only let it in during its week.
+    if (input.mode === "signup") return fail(409, "This is the judge demo account. Use Log in instead.");
+    if (!isDemoActive()) return fail(403, DEMO_EXPIRED_MESSAGE);
+  }
+
+  const supabase = await createClient();
 
   if (input.mode === "login") {
     const { error } = await supabase.auth.signInWithPassword({ email: input.email, password: input.password });

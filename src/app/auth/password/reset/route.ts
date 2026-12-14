@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getOrigin } from "@/lib/http";
+import { isDemoEmail } from "@/lib/demoAccess";
 import { createClient } from "@/lib/supabase/server";
 
 const Body = z.object({ email: z.email("Enter a valid email address.").trim().max(254) }).strict();
@@ -26,6 +27,9 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
   }
+
+  // The shared judge account's password is fixed: answer as usual, but send nothing.
+  if (isDemoEmail(parsed.data.email)) return NextResponse.json({ status: "sent" });
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {

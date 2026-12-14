@@ -24,14 +24,14 @@ import { formatSize } from './attachments'
 export type Supabase = Awaited<ReturnType<typeof createClient>>
 
 export async function requireUser(): Promise<
-  { supabase: Supabase; userId: string; error?: undefined } | { error: NextResponse }
+  { supabase: Supabase; userId: string; email: string | undefined; error?: undefined } | { error: NextResponse }
 > {
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return { error: NextResponse.json({ error: 'unauthorized' }, { status: 401 }) }
-  return { supabase, userId: user.id }
+  return { supabase, userId: user.id, email: user.email }
 }
 
 export function jsonError(status: number, error: string, message?: string) {

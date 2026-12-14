@@ -1,4 +1,6 @@
-// Service-based decision checklist: the decisions a freelancer needs settled before quoting.
+// Service-based decision checklist: the technical decisions a freelancer needs settled before quoting.
+// Technical only on purpose: no budget, business goals, audience or approval questions, which are
+// not the freelancer's to ask in a scoping message.
 // The model must resolve each item with a verbatim quote or mark it missing; the server
 // treats anything without a verified quote as missing. `detect` is the rules-only fallback.
 
@@ -39,15 +41,16 @@ const CORE: ChecklistItem[] = [
     detect: /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}[/.]\d{1,2}\b|\b\d+\s+(days?|weeks?|months?)\b/i,
   },
   {
-    key: 'budget',
-    category: 'Constraints & Assets',
-    title: 'Budget range',
-    settledWhen: 'A number or range of money is stated.',
+    key: 'key_features',
+    category: 'Deliverables & Scope',
+    title: 'Key features & functionality',
+    settledWhen:
+      'The client names the concrete features or user actions it must support (forms, login, search, booking, payments, filters, dashboards...).',
     priority: 'high',
-    question: (g) =>
-      `What budget range do you have in mind? I usually work on a ${g.pricingModel.toLowerCase()} basis.`,
-    todo: (g) => `Agree the budget range and ${g.pricingModel.toLowerCase()} payment terms`,
-    detect: /[$€£₹]\s?\d|\b\d[\d,.]*\s?(k|usd|eur|gbp|inr|dollars|rupees)\b/i,
+    question: () =>
+      'Which features does it need to support (e.g. contact forms, login, search, booking, payments), and how should each one work?',
+    todo: () => 'Confirm the feature list and how each feature should behave',
+    detect: /\b(contact form|log ?in|sign[- ]?up|search|filter(s|ing)?|booking|checkout|cart|payments?|dashboard|admin panel|user accounts?|notifications?|chat|upload)\b/i,
   },
   {
     key: 'content_owner',
@@ -60,27 +63,27 @@ const CORE: ChecklistItem[] = [
     detect: /\b(we|i|our team|client)\b[^.]{0,40}\b(provide|supply|send|write|have)\b[^.]{0,40}\b(copy|content|text|photos?|images?|logo|assets?)\b|\b(copy|content|photos?|logo|assets?)\b[^.]{0,30}\b(is|are) ready\b/i,
   },
   {
-    key: 'revisions_signoff',
-    category: 'Goals & Audience',
-    title: 'Revisions & final sign-off',
-    settledWhen: 'The number of revision rounds or who gives final approval is stated.',
+    key: 'integrations',
+    category: 'Constraints & Assets',
+    title: 'Integrations & third-party tools',
+    settledWhen:
+      'Existing tools, services or APIs it must connect to (CRM, email, analytics, payments, calendars...) are named, or the client says none are needed.',
     priority: 'medium',
-    question: (g) =>
-      g.revisionRounds === 'Flexible'
-        ? 'Who gives final approval, and how many rounds of revisions do you expect?'
-        : `Who gives final approval, and do ${g.revisionRounds} of revisions work for you?`,
-    todo: (g) => `Confirm the final approver and the revision limit (${g.revisionRounds})`,
-    detect: /\b\d+\s+(rounds?|revisions?)\b|\b(sign[- ]?off|approv(e|al)|final say|decision[- ]maker)\b/i,
+    question: () =>
+      'Does it need to connect to any existing tools or services, such as a CRM, email marketing, analytics, payments or an API?',
+    todo: () => 'List the third-party tools, services and APIs to integrate',
+    detect: /\b(api|integrat\w*|crm|hubspot|salesforce|mailchimp|klaviyo|zapier|google analytics|ga4|stripe|paypal|razorpay|calendly|airtable|notion|firebase|supabase)\b/i,
   },
   {
-    key: 'goal_audience',
-    category: 'Goals & Audience',
-    title: 'Goal & target audience',
-    settledWhen: 'The business goal or the intended users / customers are stated.',
+    key: 'devices_browsers',
+    category: 'Deliverables & Scope',
+    title: 'Target devices & browsers',
+    settledWhen: 'The devices, screen sizes or browsers it must work on are stated (desktop, mobile, tablet, specific browsers).',
     priority: 'low',
-    question: () => 'Who is this for, and what should it achieve for your business (e.g. leads, sales, sign-ups)?',
-    todo: () => 'Clarify the main goal and target audience',
-    detect: /\b(our (customers|users|clients|audience)|target audience|for (small businesses|students|parents|customers|users)|to (get|generate|increase|drive|grow) (more )?(leads|sales|sign[- ]?ups|bookings|traffic|conversions))\b/i,
+    question: () =>
+      'Which devices and browsers must it work on (desktop, mobile, tablet), and should anything behave differently on mobile?',
+    todo: () => 'Confirm target devices, screen sizes and browser support',
+    detect: /\b(desktop|tablet|ipad|chrome|safari|firefox|edge|browsers?|breakpoints?|mobile[- ]first)\b/i,
   },
 ]
 
@@ -148,6 +151,18 @@ const COPY: ChecklistItem[] = [
     detect: /\b\d+\s*(words|articles?|posts?|pieces?)\b|\btone of voice\b/i,
   },
 ]
+
+/**
+ * Topics a freelancer's scoping questions must stay away from (money, business strategy, approvals).
+ * The prompt already forbids them; this catches the odd model answer that asks anyway.
+ */
+const OFF_LIMITS =
+  /\b(budget|price range|cost|costs|fees?|invoic\w*|revenue|profit|roi|target audience|business goals?|sign[- ]?off|final (say|approval)|approv(e|es|al|er)|decision[- ]?makers?|stakeholders?|revision rounds?|rounds? of revisions?)\b/i
+
+/** True when a suggested client question is about budget, business or approvals rather than the work. */
+export function isOffLimitsQuestion(...texts: string[]): boolean {
+  return OFF_LIMITS.test(texts.join(' '))
+}
 
 /** Checklist for this freelancer's services (core items always included). */
 export function buildChecklist(services: string[], discipline: string): ChecklistItem[] {

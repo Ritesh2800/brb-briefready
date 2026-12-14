@@ -57,13 +57,6 @@ const VAGUE_RULES: {
     question: 'Which items are must-haves for the first version, and which can wait for a later phase?',
   },
   {
-    term: 'unstated budget',
-    pattern: /\b(reasonable(?: budget| price| cost)?|affordable|cheap|low[- ]cost|competitive (?:price|rate)|not too expensive)\b/gi,
-    category: 'Constraints & Assets',
-    explanation: 'Budget is described, not stated: no number or range to size the scope against.',
-    question: 'What budget range have you set aside for this, so I can size the scope to fit?',
-  },
-  {
     term: 'responsive / mobile',
     pattern: /\b(responsive|mobile[- ]friendly|works? (?:well |smoothly |great )?on mobile|mobile)\b/gi,
     category: 'Deliverables & Scope',
@@ -74,7 +67,7 @@ const VAGUE_RULES: {
     term: 'best practices',
     pattern: /\b(seo[- ]friendly|seo optimi[sz]ed|best practices|high[- ]quality|scalable|secure|fast[- ]loading)\b/gi,
     category: 'Deliverables & Scope',
-    explanation: 'Quality goal without acceptance criteria: unclear how it will be checked at sign-off.',
+    explanation: 'Quality goal without acceptance criteria: unclear how it will be checked at handover.',
     question: 'How will we judge this as done? Is there a target (e.g. a speed score or specific keywords)?',
   },
 ]
