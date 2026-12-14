@@ -184,6 +184,16 @@ Keep the folder: Chrome loads the extension from it. Chrome 116 or newer is requ
 
 You can also click the Clarifi toolbar button and paste a message into the panel. If you're logged out, the panel asks you to log in and reviews your selection as soon as you do.
 
+### Google Meet mode
+
+When the written follow-ups run out, talk it through. The same extension lets Clarifi listen to a Google Meet call with your client:
+
+1. Keep your Clarifi workspace open in a tab. Click **Connect Meet** on a brief (Clarifi offers it by itself once both follow-up rounds are used), or join a Meet and answer **Transcribe this Meet with Clarifi?** with the brief to save the call to.
+2. Clarifi turns on Meet's captions and sorts what is said into **What's told**, **Unclear** and **What's missing** as you talk, both beside the brief and in a small panel inside Meet.
+3. End the call (or just leave the meeting). On an analysed brief, the review cards the call answered move to Confirmed, with their questions and to-dos, and what stayed vague or never came up is added. On a new brief, the transcript gets the full AI review. A **Summarized Meet** window shows the overview, decisions, action items and the transcript.
+
+No client to call? **Connect Meet → Demo meeting** plays a scripted call through the same flow.
+
 ### How it works
 
 ```mermaid
@@ -235,7 +245,7 @@ flowchart LR
 | Validation | **Zod** | Rejects malformed AI output and API input |
 | Data and auth | **Supabase** | Postgres, Google / GitHub / email sign-in, file storage, row-level security |
 | Hosting | **Vercel** | Live deployment from GitHub |
-| Browser extension | **Chrome Manifest V3** | Right-click menu and side panel |
+| Browser extension | **Chrome Manifest V3** | Right-click menu, side panel and Google Meet captions |
 
 ---
 
@@ -255,12 +265,12 @@ flowchart LR
 **Shipped**
 
 - [x] **Chrome extension** (v1.1): review a client's message from any page, including Fiverr, Upwork and Gmail, in a side panel.
+- [x] **Google Meet mode** (v1.5): Clarifi listens to a call with the client, sorts what's told, unclear and missing as you talk, and updates the brief when it ends.
 
 **Next up**
 
 - [ ] **Chrome Web Store listing**: one-click install for the extension.
 - [ ] **Alignment analysis**: compare client and freelancer expectations and give an alignment score.
-- [ ] **Real-time meeting assistant**: spot unclear requirements during calls, suggest questions and track what gets resolved.
 
 **Longer term**
 
