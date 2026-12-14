@@ -32,6 +32,7 @@ import {
   updateProfile,
   type MeResponse,
 } from '@/lib/authApi'
+import { PLACEHOLDER_TITLES, titleFromText } from '@/lib/briefTitle'
 import * as api from '@/lib/briefsApi'
 import type { BriefPatch } from '@/lib/briefsApi'
 import { syncReviewItemMove, toggleTodoItem } from '@/lib/reviewMoves'
@@ -464,6 +465,10 @@ export function App() {
 
   const activeProject = projects.find((p) => p.id === activeId) ?? projects[0]
 
+  const renameLocally = (id: string, title: string) => {
+    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, title } : p)))
+  }
+
   const replaceProject = (next: BriefProject) => {
     setProjects((prev) => [next, ...prev.filter((p) => p.id !== next.id)])
   }
@@ -595,9 +600,11 @@ export function App() {
     startReview: (current: () => BriefProject) => void,
   ) => {
     const before = activeProject
+    // No title given: name the brief from the request right away; the AI's name replaces it as it streams in.
+    const autoTitle = !payload.title.trim() && (before.stage === 'composer' || PLACEHOLDER_TITLES.includes(before.title))
     const base: BriefProject = {
       ...before,
-      title: payload.title || (before.stage === 'composer' ? 'Untitled Client Brief' : before.title),
+      title: payload.title.trim() || (autoTitle ? titleFromText(payload.rawText) : before.title),
       clientName: payload.clientName,
       originalText: payload.rawText,
       guidedAnswers: payload.guided,
@@ -620,6 +627,8 @@ export function App() {
         startReview(current)
       }
     }
+    // Show the new name in the history at once, while the review is still being written.
+    if (autoTitle) renameLocally(before.id, base.title)
     try {
       const project = await api.analyzeBrief(
         before.id,

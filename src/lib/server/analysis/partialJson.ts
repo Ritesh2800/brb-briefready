@@ -9,14 +9,38 @@ export function parsePartialObject(text: string): Record<string, unknown> | null
   let escaped = false
   let cut = -1
   let closers = ''
+  /** Inside the root object, after a key's ':' and before its value starts. */
+  let afterColon = false
+  /** The string being read is a top-level field's value (not a key). */
+  let valueString = false
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]
     if (inString) {
       if (escaped) escaped = false
       else if (ch === '\\') escaped = true
-      else if (ch === '"') inString = false
+      else if (ch === '"') {
+        inString = false
+        // Closed a top-level string value: { "key": "..." ← here
+        if (valueString) {
+          valueString = false
+          cut = i + 1
+          closers = '}'
+        }
+      }
       continue
+    }
+    if (stack.length === 1 && stack[0] === '{' && ch === ':') {
+      afterColon = true
+      continue
+    }
+    if (afterColon && !/\s/.test(ch)) {
+      afterColon = false
+      if (ch === '"') {
+        inString = true
+        valueString = true
+        continue
+      }
     }
     if (ch === '"') inString = true
     else if (ch === '{' || ch === '[') stack.push(ch)

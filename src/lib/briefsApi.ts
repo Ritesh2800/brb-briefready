@@ -113,7 +113,14 @@ export async function deleteBrief(id: string): Promise<void> {
 
 export async function analyzeBrief(
   id: string,
-  body: { title?: string; clientName?: string; originalText: string; guidedAnswers?: GuidedAnswers },
+  body: {
+    title?: string
+    clientName?: string
+    originalText: string
+    guidedAnswers?: GuidedAnswers
+    /** Let the analysis name the brief; `title` is only a fallback. */
+    autoTitle?: boolean
+  },
   /** Gets growing snapshots of the AI review while it is being written. */
   onPartial?: OnPartialAnalysis,
 ): Promise<BriefProject> {

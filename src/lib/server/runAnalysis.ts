@@ -56,6 +56,8 @@ export async function computeAnalysis(params: {
   newFollowUp?: { round: 1 | 2; text: string; source: 'freelancer' | 'client_form' }
   /** Streams growing snapshots of the AI review while it is being written. */
   onPartial?: OnPartial
+  /** Also suggest a title for the brief (see `AnalyzeOutput.title`). */
+  wantTitle?: boolean
 }): Promise<AnalyzeOutput> {
   const { supabase, userId, brief, round } = params
 
@@ -88,6 +90,7 @@ export async function computeAnalysis(params: {
     profile,
     round,
     previousTodos: brief.stage === 'split-review' ? brief.todo_items : undefined,
+    wantTitle: params.wantTitle,
   }, params.onPartial)
 }
 

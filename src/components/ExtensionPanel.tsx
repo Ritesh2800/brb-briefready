@@ -325,10 +325,10 @@ export function ExtensionPanel() {
   const runAnalysis = useCallback(async (entryId: string, briefId: string, text: string, title: string) => {
     setEntries((prev) => prev.map((e) => (e.id === entryId ? { ...e, briefId, status: 'pending' } : e)))
     try {
-      // Pass the title: otherwise a first analysis renames the brief "Untitled Client Brief".
-      const project = await api.analyzeBrief(briefId, { originalText: text, title }, (analysis) => {
+      // The analysis names the brief from the message; `title` (where it came from) is the fallback.
+      const project = await api.analyzeBrief(briefId, { originalText: text, title, autoTitle: true }, (analysis) => {
         // Show the review while the AI is still writing it; the saved brief replaces it at the end.
-        const partial = toDemoProject({ id: briefId, title, originalText: text, analysis })
+        const partial = toDemoProject({ id: briefId, title: analysis.title ?? title, originalText: text, analysis })
         setEntries((prev) => prev.map((e) => (e.id === entryId ? { ...e, briefId, status: 'done', project: partial } : e)))
       })
       setEntries((prev) => prev.map((e) => (e.id === entryId ? { ...e, briefId, status: 'done', project } : e)))

@@ -14,6 +14,7 @@ import type {
   TrackerTodo,
 } from '@/types/brief'
 import { TRACKER_CATEGORIES } from '@/types/brief'
+import { cleanTitle, titleFromText } from '@/lib/briefTitle'
 
 import { buildChecklist, type ChecklistItem } from './checklist'
 import { aiConfigured, chatJson } from './ai'
@@ -45,6 +46,8 @@ export interface AnalyzeInput {
   round: 0 | 1 | 2
   /** Previous result, used to keep the freelancer's manual check-offs. */
   previousTodos?: TrackerTodo[]
+  /** Also name the brief (the freelancer left the title blank). */
+  wantTitle?: boolean
 }
 
 export interface AnalyzeOutput {
@@ -56,6 +59,8 @@ export interface AnalyzeOutput {
   draftIntro: string
   draftClosing: string
   roundSummary: string
+  /** A short name for the brief, only when `wantTitle` was asked for (and known so far). */
+  title?: string
   engine: 'ai' | 'rules'
   meta: AnalysisMeta
 }
@@ -71,6 +76,7 @@ const Category = z.enum(TRACKER_CATEGORIES)
 const Priority = z.enum(['high', 'medium', 'low'])
 
 const ModelOutput = z.object({
+  brief_title: z.string().optional(),
   confirmed: z.array(
     z.object({ category: Category, title: z.string(), quote: z.string(), explanation: z.string() }),
   ),
@@ -102,7 +108,7 @@ const ModelOutput = z.object({
 })
 type ModelOutput = z.infer<typeof ModelOutput>
 
-function jsonSchema(checklistKeys: string[]): Record<string, unknown> {
+function jsonSchema(checklistKeys: string[], wantTitle: boolean): Record<string, unknown> {
   const str = { type: 'string' }
   const cat = { type: 'string', enum: [...TRACKER_CATEGORIES] }
   const prio = { type: 'string', enum: ['high', 'medium', 'low'] }
@@ -113,6 +119,8 @@ function jsonSchema(checklistKeys: string[]): Record<string, unknown> {
     properties,
   })
   return obj({
+    // First, so the history can show the new name while the rest is still being written.
+    ...(wantTitle ? { brief_title: str } : {}),
     confirmed: { type: 'array', items: obj({ category: cat, title: str, quote: str, explanation: str }) },
     unclear: {
       type: 'array',
@@ -154,7 +162,8 @@ Hard rules:
 7. Images and freelancer notes are context only: they can inform questions but can never be quoted or used as confirmation.
 8. draft_intro: 1-2 sentences opening a message from the freelancer to the client, in the freelancer's tone, before a numbered list of questions. draft_closing: 1-2 sentences closing it (next step). Plain text, no placeholders like [Name], no markdown, do not list the questions.
 9. round_summary: one sentence on what the latest client message settled (or "Initial analysis." for the first round).
-10. Write titles in plain words (max ~8 words). Do not invent client names, dates, prices or facts.`
+10. Write titles in plain words (max ~8 words). Do not invent client names, dates, prices or facts.
+11. brief_title (only when the schema asks for it): a 2-6 word Title Case name for this project, saying what is being made and for whom or what, e.g. "Bakery Website Redesign" or "Fitness App Onboarding Flow". No quotes, no trailing punctuation, no words like "Brief" or "Request".`
 
 function buildPrompt(input: AnalyzeInput, sources: QuoteSource[], checklist: ChecklistItem[]): ChatMessage[] {
   const { profile, guided } = input
@@ -650,6 +659,10 @@ function assembleFromModel(
     draftIntro: out.draft_intro.trim() || fallback.intro,
     draftClosing: out.draft_closing.trim() || fallback.closing,
     roundSummary: out.round_summary.trim(),
+    // While streaming, leave the title out until the model has written it.
+    title: input.wantTitle
+      ? cleanTitle(out.brief_title ?? '') || (partial ? undefined : titleFromText(input.originalText))
+      : undefined,
     dropped,
   }
 }
@@ -699,7 +712,7 @@ async function loadModelOutput(
   onPartial?: OnPartial,
 ) {
   const messages = buildPrompt(input, sources, checklist)
-  const schema = jsonSchema(checklist.map((c) => c.key))
+  const schema = jsonSchema(checklist.map((c) => c.key), !!input.wantTitle)
   let lastError: unknown
   const started = Date.now()
   // One retry: model endpoints occasionally return malformed output. Skip it when the first
@@ -746,6 +759,7 @@ export async function analyzeBrief(input: AnalyzeInput, onPartial?: OnPartial): 
       return {
         ...rules,
         roundSummary: input.round === 0 ? 'Initial analysis.' : 'Applied the new client details.',
+        title: input.wantTitle ? titleFromText(input.originalText) : undefined,
         engine: 'rules',
         meta: { fallbackReason: error instanceof Error ? error.message : 'AI analysis failed' },
       }
@@ -756,6 +770,7 @@ export async function analyzeBrief(input: AnalyzeInput, onPartial?: OnPartial): 
   return {
     ...rules,
     roundSummary: input.round === 0 ? 'Initial analysis.' : 'Applied the new client details.',
+    title: input.wantTitle ? titleFromText(input.originalText) : undefined,
     engine: 'rules',
     meta: { fallbackReason: 'No AI key configured (ASI1_API_KEY or OPENROUTER_API_KEY)' },
   }
