@@ -14,6 +14,7 @@ import { EditableDraftSection } from '@/components/EditableDraftSection'
 import { FloatingReplyDock } from '@/components/FloatingReplyDock'
 import { HistoryGalleryView } from '@/components/HistoryGalleryView'
 import { HistorySidebar } from '@/components/HistorySidebar'
+import { MeetMode } from '@/components/MeetMode'
 import { GlassStyles } from '@/components/liquid-glass'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { Navbar, type NavRoute } from '@/components/Navbar'
@@ -33,6 +34,7 @@ import {
 } from '@/lib/authApi'
 import * as api from '@/lib/briefsApi'
 import type { BriefPatch } from '@/lib/briefsApi'
+import type { MeetApplyResult } from '@/lib/meetEngine'
 import { syncReviewItemMove, toggleTodoItem } from '@/lib/reviewMoves'
 import { applyDomTheme, THEME_STORAGE_KEY, type ThemeMode } from '@/lib/themeSweep'
 import type {
@@ -692,6 +694,73 @@ export function App() {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Meet mode (live Google Meet calls through the Chrome extension)
+  // ---------------------------------------------------------------------------
+
+  const handleOpenBriefFromCall = (id: string) => {
+    if (id !== activeIdRef.current) {
+      void flushPatch(activeIdRef.current)
+      setSplitPulseKey((k) => k + 1)
+    }
+    setActiveId(id)
+    setActiveRoute('workspace')
+  }
+
+  const handleCreateBriefForCall = async (title: string): Promise<BriefProject | null> => {
+    try {
+      const fresh = await api.createBrief({ title })
+      setProjects((prev) => [fresh, ...prev])
+      return fresh
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not create a brief for this call'))
+      return null
+    }
+  }
+
+  /** What a finished call changed on an analysed brief (review cards, facts, tasks, questions). */
+  const handleApplyCall = (id: string, result: MeetApplyResult) => {
+    patchProject(id, result, result, true)
+  }
+
+  /** A call on a draft brief: its transcript becomes the client's message and gets the AI review. */
+  const handleReviewCallTranscript = async (id: string, transcript: string) => {
+    await flushPatch(id)
+    const before = projectsRef.current.find((p) => p.id === id)
+    if (!before) return
+    const typed = before.originalText.trim()
+    const originalText = (typed ? `${typed}
+
+Call transcript:
+${transcript}` : transcript).slice(0, 20000)
+    const pending = toast.loading('Reviewing the call transcript…')
+    let started = false
+    const start = () => {
+      if (started) return
+      started = true
+      toast.dismiss(pending)
+      setSplitPulseKey((k) => k + 1)
+    }
+    try {
+      const project = await api.analyzeBrief(
+        id,
+        { originalText, guidedAnswers: before.guidedAnswers },
+        (analysis) => {
+          start()
+          replaceProject({ ...before, originalText, stage: 'split-review', ...analysis })
+        },
+      )
+      start()
+      replaceProject(project)
+      toast.success('Call reviewed', { description: 'The transcript is now this brief’s client message.' })
+      showEngineNotice(project)
+    } catch (error) {
+      toast.dismiss(pending)
+      if (started) replaceProject(before)
+      toast.error(errorMessage(error, 'Could not review the call transcript'))
+    }
+  }
+
   const handleToggleTodo = (todoId: string, done: boolean) => {
     const next = toggleTodoItem(activeProject, todoId, done)
     patchProject(activeProject.id, next, next, true)
@@ -1059,6 +1128,18 @@ export function App() {
           onRefresh={() => void handleRefreshActive()}
         />
       )}
+
+      <MeetMode
+        enabled={workspaceReady}
+        visible={workspaceReady && activeRoute === 'workspace' && !tutorialActive}
+        projects={projects}
+        activeProject={activeProject}
+        freelancerName={profile.name}
+        onOpenBrief={handleOpenBriefFromCall}
+        onCreateBrief={handleCreateBriefForCall}
+        onApplyCall={handleApplyCall}
+        onReviewTranscript={handleReviewCallTranscript}
+      />
 
       {workspaceReady && activeRoute === 'workspace' && tutorialActive && (
         <ClarifiTutorialGuide

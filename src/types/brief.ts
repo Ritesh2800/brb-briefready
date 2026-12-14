@@ -224,3 +224,55 @@ export const DEFAULT_GUIDED_ANSWERS: GuidedAnswers = {
   revisionRounds: '2 rounds',
   extraNotes: '',
 }
+
+/* ───────────── Live Meet (Clarifi beside a Google Meet call) ───────────── */
+
+export type MeetSpeakerRole = 'client' | 'freelancer'
+
+export interface MeetLine {
+  id: string
+  speaker: string
+  role: MeetSpeakerRole
+  text: string
+  /** Seconds since the call started */
+  at: number
+}
+
+export interface MeetBoardItem {
+  id: string
+  label: string
+  category: TrackerCategory
+  detail: string
+  quote?: string
+  speaker?: string
+}
+
+export interface MeetBoard {
+  told: MeetBoardItem[]
+  unclear: MeetBoardItem[]
+  missing: MeetBoardItem[]
+  decisions: string[]
+  actionItems: string[]
+  /** 0-100: share of the standard brief topics that have been covered */
+  coveragePct: number
+}
+
+export interface MeetSummary {
+  overview: string
+  durationLabel: string
+  lineCount: number
+  coverageBefore: number
+  coverageAfter: number
+  board: MeetBoard
+}
+
+/** A finished call, kept with its transcript and summary. */
+export interface MeetSession {
+  id: string
+  source: 'extension' | 'demo'
+  /** ISO timestamp */
+  startedAt: string
+  meetUrl?: string
+  lines: MeetLine[]
+  summary: MeetSummary
+}

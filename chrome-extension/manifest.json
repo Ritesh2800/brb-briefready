@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Clarifi",
   "short_name": "Clarifi",
-  "version": "1.1.1",
-  "description": "Select a client's message on any page, right-click and choose \"Send to Clarifi\" to review it in a side panel.",
+  "version": "1.2.0",
+  "description": "Review a client's message with \"Send to Clarifi\", or let Clarifi listen to a Google Meet call and sort what's told, unclear and missing.",
   "minimum_chrome_version": "116",
   "permissions": [
     "contextMenus",
@@ -13,11 +13,24 @@
     "scripting"
   ],
   "host_permissions": [
-    "https://clarifi.cv/*"
+    "https://clarifi.cv/*",
+    "https://meet.google.com/*"
   ],
   "background": {
     "service_worker": "background.js"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["meet.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://clarifi.cv/*"],
+      "js": ["site.js"],
+      "run_at": "document_start"
+    }
+  ],
   "side_panel": {
     "default_path": "sidepanel.html"
   },
